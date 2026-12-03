@@ -36,6 +36,9 @@ class Stroke:
     visible: bool = True
     #: block_key -> 已把该笔迹在该块的贡献烤入底图的 burn_id
     consumed: dict[str, str] = field(default_factory=dict)
+    #: 供稿编号；``None`` 表示画室自有（任何展览均可使用）。
+    #: 旧存档里没有该字段的笔迹反序列化后同样是 ``None``。
+    supplier: str | None = None
 
     def color_tuple(self) -> tuple[int, int, int]:
         return (self.r, self.g, self.b)
@@ -67,11 +70,13 @@ class Stroke:
             "seq": self.seq,
             "visible": self.visible,
             "consumed": dict(self.consumed),
+            "supplier": self.supplier,
         }
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Stroke":
         color = data["color"]
+        supplier = data.get("supplier")  # 旧存档无此字段 → 画室自有
         return cls(
             id=str(data["id"]),
             rects=[Rect.from_json(r) for r in data["rects"]],
@@ -82,6 +87,7 @@ class Stroke:
             seq=int(data["seq"]),
             visible=bool(data.get("visible", True)),
             consumed={str(k): str(v) for k, v in data.get("consumed", {}).items()},
+            supplier=str(supplier) if supplier is not None else None,
         )
 
 
@@ -175,14 +181,23 @@ class CanvasDocument:
         opacity: int,
         stroke_id: str | None = None,
         visible: bool = True,
+        supplier: str | None = None,
     ) -> Stroke:
-        """追加一条新笔迹（排在 z 序末尾，seq 单调递增）。"""
+        """追加一条新笔迹（排在 z 序末尾，seq 单调递增）。
+
+        ``supplier`` 是可选的供稿编号；缺省 / ``None`` 表示画室自有，
+        任何展览的印样下载都可使用。
+        """
         parsed_rects = [r if isinstance(r, Rect) else Rect.from_json(r) for r in rects]
         if not parsed_rects:
             raise ValueError("笔迹至少包含一个矩形")
         r, g, b = int(color[0]), int(color[1]), int(color[2])
         if not (0 <= opacity <= 255):
             raise ValueError("不透明度整数必须在 0..255")
+        if supplier is not None:
+            if not isinstance(supplier, str) or not supplier.strip():
+                raise ValueError("供稿编号必须是非空字符串")
+            supplier = supplier.strip()
         # 矩形必须完全落在画布内（整点像素矩形提交边界）。
         for rect in parsed_rects:
             if rect.x0 < 0 or rect.y0 < 0 or rect.x1 > self.grid.width or rect.y1 > self.grid.height:
@@ -200,6 +215,7 @@ class CanvasDocument:
             opacity=opacity,
             seq=seq,
             visible=visible,
+            supplier=supplier,
         )
         self.strokes.append(stroke)
         return stroke

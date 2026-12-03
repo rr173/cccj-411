@@ -20,7 +20,7 @@
 > [phase1:success] 发起左块烧录 burn-success（烧录台磁盘: demo_run/scenario-success/station）
 > [phase1:success] 后端收到的调用结果: outcome=response_lost status=pending
 > [phase1:success]   传输说明: 烧录台已完成 burn-success 并写入真实记录，但回执回包丢失
-> [phase1:success] 烧录台磁盘上已存在真实记录 REC-000001-cb52efca (seq=1, digest=12307cc2bece786d…)
+> [phase1:success] 烧录台磁盘上已存在真实记录 REC-000001-0e74310f (seq=1, digest=12307cc2bece786d…)
 > [phase1:success] → 典型‘已烧完却丢回包’：后端只看到丢包，烧录保持 pending
 > [phase1:success] 待定期间追加半透明蓝笔迹 blue：矩形 [1, 3, 7, 5]，rgba=(37,99,235,160)，仅在左块
 > [phase1:success] 左块查询（待定中）: burn_pending=True，笔迹顺序标记={'red': 'captured_in_pending', 'blue': 'appended_after_pending'}
@@ -29,7 +29,7 @@
 > [recover:success] 磁盘上恢复出的待定烧录: ['burn-success']；烧录台记录数=1
 > [recover:success] 重启后、对账前查询左块：burn_pending=True，显示上次已确认图像的底烧录=None（待定标记仍在）
 > [recover:success] 对账结果: outcome=confirmed_from_station
-> [recover:success] 补出不可撤销回执: record_id=REC-000001-cb52efca receipt=burn-success digest=12307cc2bece786d…
+> [recover:success] 补出不可撤销回执: record_id=REC-000001-0e74310f receipt=burn-success digest=12307cc2bece786d…
 > [recover:success] 左块：红已随烧录冻结进底图（frozen={'red': 'burn-success'}），活层只剩蓝 ['blue']
 > [recover:success] 右块（未烧）活层=['red']，红不受左块烧录影响
 > [recover:success] 在右块隐藏红后，右块原红像素 (10,3) 导出为白底色 (255, 255, 255, 255)
@@ -49,10 +49,10 @@
 - burn_id：`burn-success`
 - phase1 调用结果：`response_lost`；后端状态：`pending`
 - 丢包后烧录台是否已有真实记录：**True**
-  - 记录号 `REC-000001-cb52efca`，台账序号 1，摘要 `12307cc2bece786d0a1e9622…`
+  - 记录号 `REC-000001-0e74310f`，台账序号 1，摘要 `12307cc2bece786d0a1e9622…`
 - 待定中左块笔迹标记：`{'blue': 'appended_after_pending', 'red': 'captured_in_pending'}`
 - 重启对账结果：**`confirmed_from_station`**；最终烧录状态：`confirmed`
-- 回执：`REC-000001-cb52efca` / digest `12307cc2bece786d0a1e9622…`
+- 回执：`REC-000001-0e74310f` / digest `12307cc2bece786d0a1e9622…`
 - 最终 z 序：`['red', 'blue']`
 
 ### 断言

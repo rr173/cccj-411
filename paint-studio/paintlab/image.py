@@ -164,3 +164,81 @@ def write_png(path: str, width: int, height: int, rgba: bytes) -> str:
     with open(path, "wb") as f:
         f.write(encode_png(width, height, rgba))
     return path
+
+
+def _paeth(a: int, b: int, c: int) -> int:
+    p = a + b - c
+    pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+    if pa <= pb and pa <= pc:
+        return a
+    if pb <= pc:
+        return b
+    return c
+
+
+def decode_png(data: bytes) -> tuple[int, int, bytes]:
+    """解码 8-bit RGBA PNG，返回 ``(width, height, 扁平 RGBA 字节)``。
+
+    支持全部 5 种行过滤器（本系统 :func:`encode_png` 只产生 filter 0，
+    该解码器同时可用于校验下载得到的 PNG 字节）。仅接受非交错、
+    颜色类型 6（真彩 + alpha）的 PNG。
+    """
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValueError("不是 PNG 文件（缺少签名）")
+    pos = 8
+    width = height = 0
+    idat = bytearray()
+    seen_ihdr = False
+    while pos + 8 <= len(data):
+        (length,) = struct.unpack(">I", data[pos : pos + 4])
+        tag = data[pos + 4 : pos + 8]
+        chunk = data[pos + 8 : pos + 8 + length]
+        if len(chunk) != length:
+            raise ValueError("PNG 数据块截断")
+        if tag == b"IHDR":
+            width, height, depth, ctype, comp, filt, interlace = struct.unpack(">IIBBBBB", chunk)
+            if depth != 8 or ctype != 6 or comp != 0 or filt != 0 or interlace != 0:
+                raise ValueError("仅支持 8-bit RGBA 非交错 PNG")
+            seen_ihdr = True
+        elif tag == b"IDAT":
+            idat.extend(chunk)
+        elif tag == b"IEND":
+            break
+        pos += 12 + length
+    if not seen_ihdr or width <= 0 or height <= 0:
+        raise ValueError("PNG 缺少有效 IHDR")
+    raw = zlib.decompress(bytes(idat))
+    stride = width * 4
+    expected = (stride + 1) * height
+    if len(raw) != expected:
+        raise ValueError(f"PNG 像素数据长度不符: {len(raw)} != {expected}")
+    out = bytearray(width * height * 4)
+    prev = bytearray(stride)
+    i = 0
+    for y in range(height):
+        ftype = raw[i]
+        i += 1
+        row = bytearray(raw[i : i + stride])
+        i += stride
+        if ftype == 0:  # None
+            pass
+        elif ftype == 1:  # Sub
+            for x in range(4, stride):
+                row[x] = (row[x] + row[x - 4]) & 0xFF
+        elif ftype == 2:  # Up
+            for x in range(stride):
+                row[x] = (row[x] + prev[x]) & 0xFF
+        elif ftype == 3:  # Average
+            for x in range(stride):
+                left = row[x - 4] if x >= 4 else 0
+                row[x] = (row[x] + ((left + prev[x]) >> 1)) & 0xFF
+        elif ftype == 4:  # Paeth
+            for x in range(stride):
+                left = row[x - 4] if x >= 4 else 0
+                up_left = prev[x - 4] if x >= 4 else 0
+                row[x] = (row[x] + _paeth(left, prev[x], up_left)) & 0xFF
+        else:
+            raise ValueError(f"未知 PNG 行过滤器: {ftype}")
+        out[y * stride : (y + 1) * stride] = row
+        prev = row
+    return width, height, bytes(out)

@@ -20,6 +20,13 @@
 * ``GET  /api/burns`` / ``GET /api/burns/<id>``
 * ``GET  /api/export/blocks/<bx>/<by>.png?which=live|confirmed|pending&matte=white|none``
 * ``GET  /api/export/canvas.png``
+* ``POST /api/prints``                 凭已确认烧录回执登记印样 ``{burn_id}`` → 固定编号
+* ``POST /api/prints/composite``       创建拼版印样 ``{width,height,items:[{print,dx,dy}]}``
+* ``GET  /api/prints`` / ``GET /api/prints/<id>``
+* ``GET  /api/exhibitions``            全部展览及其获准供稿名单
+* ``GET/PUT/POST /api/exhibitions/<ex>/suppliers``  查询 / 设定某展览名单 ``{suppliers:[...]}``
+* ``GET  /api/exhibitions/<ex>/prints/<id>.png``    按该展览当前名单过滤出图（透明 PNG）
+* ``GET  /api/exhibitions/<ex>/prints/<id>``        同上，JSON rgba8 预览
 * ``GET  /`` 与 ``/app.js``、``/styles.css`` 提供内置极简查看器（``web/``）。
 """
 
@@ -31,13 +38,14 @@ import uuid
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from .backend import (
     BurnInProgressError,
     PaintBackend,
     PaintBackendError,
 )
+from .prints import BurnNotConfirmedError, PrintLibraryError, PrintNotFoundError
 from .station import BurnStation, LossyStationLink, SimulatedBurnDevice
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -126,9 +134,20 @@ def build_server(
                     if burn is None:
                         return self._send_error_json(404, f"未知 burn: {bid}")
                     return self._send_json(burn.to_dict())
+                if path == "/api/prints":
+                    return self._send_json({"prints": [backend.print_view(p.print_id) for p in backend.list_prints()]})
+                if path.startswith("/api/prints/"):
+                    pid = unquote(path.split("/", 3)[3])
+                    return self._send_json(backend.print_view(pid))
+                if path == "/api/exhibitions":
+                    return self._send_json({"exhibitions": backend.list_exhibitions()})
+                if path.startswith("/api/exhibitions/"):
+                    return self._handle_exhibition_get(path)
                 return self._serve_static(path)
             except _HttpError as exc:
                 return self._send_error_json(ex.status, str(exc))
+            except PrintNotFoundError as exc:
+                return self._send_error_json(404, str(exc))
             except (KeyError, IndexError) as exc:
                 return self._send_error_json(404, f"资源不存在: {exc}")
             except ValueError as exc:
@@ -157,6 +176,7 @@ def build_server(
                         opacity=int(body.get("opacity", 255)),
                         stroke_id=body.get("id"),
                         visible=bool(body.get("visible", True)),
+                        supplier=body.get("supplier"),
                     )
                     return self._send_json(stroke.to_dict(), status=HTTPStatus.CREATED)
                 if path.startswith("/api/strokes/") and path.endswith("/move"):
@@ -175,9 +195,34 @@ def build_server(
                 if path == "/api/recover":
                     items = backend.recover_pending()
                     return self._send_json({"items": [i.to_dict() for i in items]})
+                if path == "/api/prints":
+                    burn_id = body.get("burn_id")
+                    if not burn_id:
+                        raise ValueError("缺少 burn_id（要登记的已确认烧录回执）")
+                    if str(burn_id) not in backend.burns:
+                        return self._send_error_json(404, f"未知 burn: {burn_id}")
+                    p = backend.register_print_from_burn(str(burn_id))
+                    return self._send_json(backend.print_view(p.print_id), status=HTTPStatus.CREATED)
+                if path == "/api/prints/composite":
+                    p = backend.create_composite_print(
+                        width=body.get("width"),
+                        height=body.get("height"),
+                        items=body.get("items", []),
+                    )
+                    return self._send_json(backend.print_view(p.print_id), status=HTTPStatus.CREATED)
+                if path.startswith("/api/exhibitions/") and path.endswith("/suppliers"):
+                    ex = unquote(path.split("/")[3])
+                    allowed = backend.set_exhibition_suppliers(ex, body.get("suppliers", []))
+                    return self._send_json({"exhibition": ex, "suppliers": allowed})
                 return self._send_error_json(404, f"未知路由: POST {path}")
             except _HttpError as exc:
                 return self._send_error_json(ex.status, str(exc))
+            except PrintNotFoundError as exc:
+                return self._send_error_json(404, str(exc))
+            except BurnNotConfirmedError as exc:
+                return self._send_error_json(409, str(exc))
+            except PrintLibraryError as exc:
+                return self._send_error_json(400, str(exc))
             except KeyError as exc:
                 return self._send_error_json(400, f"缺少字段: {exc}")
             except (KeyError, IndexError) as exc:
@@ -238,6 +283,36 @@ def build_server(
         def _handle_canvas_png(self) -> None:
             png = backend.canvas_png_bytes(matte=self._matte_from_query())
             self._send_bytes(png, "image/png")
+
+        def _handle_exhibition_get(self, path: str) -> None:
+            # /api/exhibitions/<ex>/suppliers
+            # /api/exhibitions/<ex>/prints/<pid>[.png]
+            parts = [p for p in path.split("/") if p]
+            if len(parts) < 4:
+                return self._send_error_json(404, f"未知路由: GET {path}")
+            ex = unquote(parts[2])
+            if len(parts) == 4 and parts[3] == "suppliers":
+                return self._send_json(
+                    {"exhibition": ex, "suppliers": backend.exhibition_suppliers(ex)}
+                )
+            if len(parts) == 5 and parts[3] == "prints":
+                pid_part = unquote(parts[4])
+                if pid_part.endswith(".png"):
+                    pid = pid_part[: -len(".png")]
+                    png = backend.print_png_bytes(ex, pid)
+                    return self._send_bytes(png, "image/png")
+                image = backend.print_image_for_exhibition(ex, pid_part)
+                return self._send_json(
+                    {
+                        "print_id": pid_part,
+                        "exhibition": ex,
+                        "width": image.width,
+                        "height": image.height,
+                        "suppliers": backend.exhibition_suppliers(ex),
+                        "rgba8": image.export_rgba8(matte=None),
+                    }
+                )
+            return self._send_error_json(404, f"未知路由: GET {path}")
 
         def _handle_burn_post(self, path: str, body: dict) -> None:
             # /api/blocks/<bx>/<by>/burn

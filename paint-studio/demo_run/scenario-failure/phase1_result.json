@@ -41,7 +41,7 @@
   "scenario": "failure",
   "station_attempts_tail": [
     {
-      "at": "2026-12-03T05:01:24.385+00:00",
+      "at": "2026-12-03T09:53:37.947+00:00",
       "burn_id": "burn-failure",
       "error": "模拟烧录设备故障：burn_id=burn-failure 未执行物理烧录，烧录台未写任何真实记录",
       "event": "device_failed"

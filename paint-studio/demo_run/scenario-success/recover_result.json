@@ -51,7 +51,7 @@
     "[recover:success] 磁盘上恢复出的待定烧录: ['burn-success']；烧录台记录数=1",
     "[recover:success] 重启后、对账前查询左块：burn_pending=True，显示上次已确认图像的底烧录=None（待定标记仍在）",
     "[recover:success] 对账结果: outcome=confirmed_from_station",
-    "[recover:success] 补出不可撤销回执: record_id=REC-000001-cb52efca receipt=burn-success digest=12307cc2bece786d…",
+    "[recover:success] 补出不可撤销回执: record_id=REC-000001-0e74310f receipt=burn-success digest=12307cc2bece786d…",
     "[recover:success] 左块：红已随烧录冻结进底图（frozen={'red': 'burn-success'}），活层只剩蓝 ['blue']",
     "[recover:success] 右块（未烧）活层=['red']，红不受左块烧录影响",
     "[recover:success] 在右块隐藏红后，右块原红像素 (10,3) 导出为白底色 (255, 255, 255, 255)",
@@ -72,13 +72,13 @@
   "receipt": {
     "block_key": "0,0",
     "burn_id": "burn-success",
-    "committed_at": "2026-12-03T05:01:24.051+00:00",
+    "committed_at": "2026-12-03T09:53:37.615+00:00",
     "device": "simulated-no-hardware",
     "image_digest": "12307cc2bece786d0a1e962273d394a68807e83b97f97598c9785cad756a0cf8",
     "included": [
       "red"
     ],
-    "record_id": "REC-000001-cb52efca",
+    "record_id": "REC-000001-0e74310f",
     "station_seq": 1
   },
   "recovery_outcome": "confirmed_from_station",

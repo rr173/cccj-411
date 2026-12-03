@@ -1,0 +1,2 @@
+{"at": "2026-12-03T09:53:36.753+00:00", "burn_id": "burn-1", "event": "burn_committed", "image_digest": "992f53d05733ce025013a59448153e1df443140ce96c93b9b76666ce6be6297d", "included": ["base", "alice", "bob"], "record_id": "REC-000001-c3b9b95b", "station_seq": 1}
+{"at": "2026-12-03T09:53:37.074+00:00", "burn_id": "burn-2", "event": "burn_committed", "image_digest": "7b92047463cff5b2af6090eef0a655aa9ed2547fad8653373ec40a8353137384", "included": ["late"], "record_id": "REC-000002-8c092899", "station_seq": 2}

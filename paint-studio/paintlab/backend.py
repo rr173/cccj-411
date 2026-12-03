@@ -30,6 +30,12 @@ from .composite import capture_burn_candidate, render_block
 from .geometry import block_key
 from .image import RationalImage, encode_png
 from .model import CanvasDocument
+from .prints import (
+    BurnNotConfirmedError,
+    Print,
+    PrintLayer,
+    PrintLibrary,
+)
 from .station import (
     BurnDeviceError,
     BurnRequest,
@@ -167,6 +173,9 @@ class PaintBackend:
         self.burns: dict[str, BurnState] = {}
         self.station: BurnStation | None = None
         self._lock = threading.RLock()
+        # 印样库：独立文件持久化，与 state.json / 烧录台磁盘互不影响；
+        # init_canvas 重置画布时也不会触碰它。
+        self.prints = PrintLibrary(self.state_dir / "prints.json")
 
     # ------------------------------------------------------------------ #
     # 生命周期 / 持久化
@@ -226,9 +235,19 @@ class PaintBackend:
             self.save()
             return self.doc
 
-    def add_stroke(self, rects, color, opacity: int, stroke_id: str | None = None, visible: bool = True):
+    def add_stroke(
+        self,
+        rects,
+        color,
+        opacity: int,
+        stroke_id: str | None = None,
+        visible: bool = True,
+        supplier: str | None = None,
+    ):
         with self._lock:
-            stroke = self.doc.add_stroke(rects, color, opacity, stroke_id=stroke_id, visible=visible)
+            stroke = self.doc.add_stroke(
+                rects, color, opacity, stroke_id=stroke_id, visible=visible, supplier=supplier
+            )
             self.save()
             return stroke
 
@@ -623,6 +642,115 @@ class PaintBackend:
                 ],
                 "blocks": blocks,
             }
+
+    # ------------------------------------------------------------------ #
+    # 印样库：登记 / 拼版 / 展览名单 / 过滤出图
+    #
+    # 这些方法只读写印样库自己的存储（prints.json），绝不改动文档、
+    # 烧录状态或烧录台记录；渲染全程持锁，因此一次下载始终使用
+    # 同一份展览名单快照。
+    # ------------------------------------------------------------------ #
+
+    def _layers_for_burn(self, burn: BurnState) -> list[PrintLayer]:
+        """把一次已确认烧录展开成完整图层栈（含之前已烧在底下的颜料）。
+
+        底图链重建：同一 key 上、按发起顺序在该 burn 之前最后一次确认的
+        烧录就是它的底图（同块同时只允许一个待定烧录，确认按顺序发生，
+        因此该重建是精确的）。其上是本次烧录 ``included`` 中的笔迹——
+        该列表本身就是烧录发起时刻的 z 序快照；笔迹的矩形 / 颜色 /
+        不透明度 / 供稿编号提交后不再变化，登记时取值即快照。
+        """
+        base: BurnState | None = None
+        for other in self.burns.values():  # dict 保持发起顺序
+            if other.burn_id == burn.burn_id:
+                break
+            if other.key == burn.key and other.status == "confirmed":
+                base = other
+        layers: list[PrintLayer] = self._layers_for_burn(base) if base is not None else []
+        for sid in burn.included:
+            stroke = self.doc.find(sid)
+            if stroke is None:
+                raise PaintBackendError(
+                    f"烧录 {burn.burn_id} 的参与笔迹 {sid} 已不在文档中，无法登记印样"
+                )
+            layers.append(
+                PrintLayer(
+                    rects=list(stroke.rects),
+                    r=stroke.r,
+                    g=stroke.g,
+                    b=stroke.b,
+                    opacity=stroke.opacity,
+                    supplier=stroke.supplier,
+                )
+            )
+        return layers
+
+    def register_print_from_burn(self, burn_id: str) -> Print:
+        """凭一张已确认烧录回执登记印样，取得固定编号。
+
+        印样内容 = 该回执的完整画面（底图链 + 本次参与笔迹），登记后
+        与画布脱钩：之后的加笔 / 重排 / 隐藏 / 再次烧录 / 重置画布都不影响它。
+        """
+        with self._lock:
+            burn = self.burns.get(burn_id)
+            if burn is None:
+                raise KeyError(f"未知 burn: {burn_id}")
+            if burn.status != "confirmed" or burn.receipt is None:
+                raise BurnNotConfirmedError(
+                    f"烧录 {burn_id} 尚未确认（status={burn.status}），没有可登记的回执"
+                )
+            layers = self._layers_for_burn(burn)
+            brect = self.doc.grid.block_rect(burn.bx, burn.by)
+            return self.prints.register_burn_print(
+                burn_id=burn.burn_id,
+                block_key=burn.key,
+                origin_x=brect.x0,
+                origin_y=brect.y0,
+                width=brect.width,
+                height=brect.height,
+                layers=layers,
+                receipt=burn.receipt,
+            )
+
+    def create_composite_print(self, width: int, height: int, items: list[dict[str, Any]]) -> Print:
+        """创建拼版印样（从下到上的引用 + 整点偏移，可引用拼版）。"""
+        with self._lock:
+            return self.prints.create_composite(width, height, items)
+
+    def list_prints(self) -> list[Print]:
+        return self.prints.list_prints()
+
+    def get_print(self, print_id: str) -> Print:
+        return self.prints.get(print_id)
+
+    def print_view(self, print_id: str) -> dict[str, Any]:
+        with self._lock:
+            p = self.prints.get(print_id)
+            view = p.to_dict()
+            view["suppliers_involved"] = self.prints.suppliers_involved(print_id)
+            return view
+
+    def set_exhibition_suppliers(self, exhibition: str, suppliers) -> list[str]:
+        with self._lock:
+            return self.prints.set_suppliers(exhibition, suppliers)
+
+    def exhibition_suppliers(self, exhibition: str) -> list[str]:
+        with self._lock:
+            return sorted(self.prints.suppliers_for(exhibition))
+
+    def list_exhibitions(self) -> list[dict[str, Any]]:
+        return self.prints.exhibitions_view()
+
+    def print_image_for_exhibition(self, exhibition: str, print_id: str) -> RationalImage:
+        """按该展览这一刻的名单渲染印样（一次调用 = 一份名单快照）。"""
+        with self._lock:
+            allowed = self.prints.suppliers_for(exhibition)
+            return self.prints.render(print_id, allowed)
+
+    def print_png_bytes(self, exhibition: str, print_id: str) -> bytes:
+        """下载透明 PNG（无哑光）；整数舍入只发生在这次导出。"""
+        image = self.print_image_for_exhibition(exhibition, print_id)
+        return encode_png(image.width, image.height, image.export_flat_rgba8(matte=None))
 
     # ------------------------------------------------------------------ #
     # 导出（唯一整数舍入发生处）

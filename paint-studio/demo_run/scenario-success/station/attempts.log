@@ -1,1 +1,1 @@
-{"at": "2026-12-03T05:01:24.059+00:00", "burn_id": "burn-success", "event": "burn_committed", "image_digest": "12307cc2bece786d0a1e962273d394a68807e83b97f97598c9785cad756a0cf8", "included": ["red"], "record_id": "REC-000001-cb52efca", "station_seq": 1}
+{"at": "2026-12-03T09:53:37.626+00:00", "burn_id": "burn-success", "event": "burn_committed", "image_digest": "12307cc2bece786d0a1e962273d394a68807e83b97f97598c9785cad756a0cf8", "included": ["red"], "record_id": "REC-000001-0e74310f", "station_seq": 1}
