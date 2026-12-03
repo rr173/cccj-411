@@ -6,6 +6,8 @@
 图像确认成不可撤销的物理颜料底，并生成烧录回执；烧录台有独立磁盘，支持
 “已烧完但丢回包”后的重启对账。**印样库**把已烧录图块登记为可反复借用的
 展览印样：凭已确认回执登记、取得固定编号，支持拼版与按展览的供稿许可过滤出图。
+**展览销售账**在印样之上登记销售、退印并按展览分期结账：按成品上各方颜料的
+精确不透明度贡献分每份实收，操作号幂等，账目随重启持久、与画布重置无关。
 
 **零第三方依赖**，仅使用 Python 3.11 标准库。
 
@@ -28,7 +30,11 @@ python3 -m paintlab.print_demo run --root demo_prints_run
 # 产出 PROOF_DEMO_REPORT.md、proof_demo_result.json 与关键 PNG
 python3 -m paintlab.proof_demo run --root demo_proofs_run   # 或 ./run_proof_demo.sh
 
-# 运行全部测试（88 个用例，含真实子进程演示与 HTTP 冒烟）
+# 运行展览销售 / 退印 / 结账 HTTP 演示：贡献与分账用独立算法逐方核对 + 并发 + 重启，
+# 产出 SALES_DEMO_REPORT.md 与 sales_demo_result.json
+python3 -m paintlab.sales_demo run --root demo_sales_run   # 或 ./run_sales_demo.sh
+
+# 运行全部测试（110 个用例，含真实子进程演示与 HTTP 冒烟）
 python3 -m unittest discover -s tests -p "test_*.py"
 
 # 启动 HTTP API + 内置 Web 查看器
@@ -36,7 +42,7 @@ python3 -m paintlab serve --host 127.0.0.1 --port 8000
 # 浏览器打开 http://127.0.0.1:8000/
 ```
 
-也可以用 `./run_demo.sh`、`./run_print_demo.sh`、`./run_proof_demo.sh`、`./run_tests.sh`。
+也可以用 `./run_demo.sh`、`./run_print_demo.sh`、`./run_proof_demo.sh`、`./run_sales_demo.sh`、`./run_tests.sh`。
 
 演示输出目录 `demo_run/`：
 
@@ -204,6 +210,54 @@ python3 -m paintlab.proof_demo run --root /tmp/my-proof-demo
 完整 curl 走查见 `demo_proofs_run/PROOF_DEMO_REPORT.md` 的 “关键 curl 示例”
 一节（由演示脚本生成），也可直接运行上面的演示脚本观察全部请求与断言。
 
+## 3.3 展览销售账（Exhibition Sales & Settlement）
+
+画室在展览上出售印样时，要把每份实收按供稿者在成品上**实际留下的颜料**分账。
+实现在 `paintlab/accounts.py`（分账规则 + 账本）与 `prints.py` 的贡献统计，
+持久化在独立的 `<state_dir>/sales.json`（原子落盘，与 `state.json` / `prints.json` 分离）。
+
+| 题目要求 | 实现位置与保证 |
+| --- | --- |
+| 登记提交展览编号、印样编号、售出份数（正整数）、每份实收（正整数分）；普通印样与多层拼版都可销售 | `POST /api/exhibitions/<ex>/sales`；`quantity` / `unit_price_cents` 用 `require_positive_int`（`bool` 也拒绝）；印样存在性检查（未知编号 404），拼版与烧录印样走同一路径 |
+| 按**登记成功时**该展览的许可与**实际画面**分账；许可变化只影响之后的销售 | `PaintBackend.record_sale` 在**同一把后端锁内**取名单快照、算贡献、落账；销售的 `license_suppliers` 与贡献一起持久化，之后改名单只影响新销售 |
+| 各供稿方按颜料在成品上实际留下的不透明度分成；画室自有颜料是单独一方 | `PrintLibrary.contributions` 返回 `{supplier_or_None: Fraction}`；`None` 即画室自有，独立参与分账 |
+| 每个成品像素：贡献 = 该次落墨不透明度 × 上方保留颜料的透过率积；同一方全部像素相加 | `_flatten_stamps`：对每个成品像素维护落墨栈，从顶到底累计透过率并累加 `a × k`；结果全程 `Fraction` |
+| 未获许可、被裁掉、完全遮住的颜料没有贡献 | 未许可图层在展开落墨时抽掉；超出印样画幅的落墨裁掉（拼版引用时再裁到上层画幅）；被上方不透明颜料盖住时透过率为 0 |
+| 沿用裁切 / 偏移 / 重叠语义；同一印样多次摆放分别参与 | 拼版落墨 = 子印样落墨整体平移后接在自身落墨之后，再裁到本画幅；重复引用各次都展开平移；`test_sales.py` 与演示逐例核对 |
+| 按精确贡献比例分每份实收：先取整分，剩余分按小数余量从大到小逐方补一分，同余量按供稿编号字典序、画室排在供稿方之后 | `accounts.split_cents`（`Fraction` 精确计算；`floors` 取整、按 `(-余量, 供稿方优先/画室殿后, 编号)` 排序补分；断言各分之和恰为实收） |
+| 全透明印样的实收归画室 | 贡献全为 0 / 无参与方 → 单行 `{supplier: null, cents: 全部}` |
+| 多份销售按单份分账乘以份数 | `scale_split(per_copy_split, quantity)`；`total_cents = quantity × unit_price_cents` |
+| 退印提交同一展览内的原销售编号与退回份数（正整数），按原销售单份分账冲销，累计不得超过售出份数 | `POST /api/exhibitions/<ex>/returns`；`reversed_split = scale_split(per_copy, -quantity)`；`returned_quantity` 持久化，超退 409 |
+| 每个展览独立结账，封存本期销售 / 退印与各方净额，并开启下一期 | `POST /api/exhibitions/<ex>/settle` → `B-0001…`：本期交易列表 + `parties` 净额（可为负）+ 销售/退印/净额合计；`period += 1` 且本期清空 |
+| 即使原销售已结账，退印也计入登记退印时的本期；允许某方本期为负；原账单保持可查且金额不变 | 账单结账即深拷贝封存，之后不再引用；退印按当前 `state["period"]` 记入本期交易（演示 `R4` 退已结账的 `S9`，本期仅此一笔 → 负净额，`B-0001` 字节不变） |
+| HTTP 查询可按编号核对单份分账与剩余可退份数，以及本期 / 已封存账单的交易与各方金额 | `GET .../sales/<sale_id>`（含 `remaining_returnable`）、`.../period`、`.../account`、`.../bills/<bill_id>`、`.../operations/<op_id>` |
+| 每次销售、退印、结账由调用方给出展览内唯一操作号；同号同请求返回原操作结果（即使已结账或许可已变化）；同号不同请求拒绝 | 每个展览的 `operations[op]` 存 `{kind, fingerprint, result}`；`fingerprint` 是规范化请求 JSON（结账只含展览）。同号同请求直接返回**当时**结果；kind 或 payload 不同 → 409 |
+| 并发销售、许可更新、退印、结账可按某个完整顺序解释，任何交易只归一期 | 销售 / 许可 / 退印 / 结账都持后端 `RLock`，结账在同一临界区内「封存并清空本期」，交易只会进入封存前或封存后的一期；演示 15 线程并发后校验每笔操作号恰好出现一次 |
+| 重启后仍可继续处理与查询；画布重置不影响账目 | `sales.json` 由 `PaintBackend` 启动时加载；`init_canvas` 不触碰它（演示与测试做字节级断言） |
+| 保留原有印样下载行为 | `render` 的输出路径未改（拼版仍按精确 source-over 与裁切）；演示核对重置画布前后 PNG 字节一致 |
+
+交易归期示意（`period` 单调递增，只有结账能推进）：
+
+```
+期 1 ── 销售 S1 / S4 / … / 退印 R1 ── settle(C1) ──► 封存 B-0001（内容此后不可变）
+                                                        │
+期 2 ── 退印 R4（可退已结账的 S9）── settle(C2) ──► 封存 B-0002
+                                                        │
+期 3 ── 后续销售 / 退印 …
+```
+
+可复跑的 HTTP 示例（真实服务子进程 + 重启 + 独立算法逐方核对贡献与分账）：
+
+```bash
+./run_sales_demo.sh                 # 产出 demo_sales_run/SALES_DEMO_REPORT.md
+python3 -m paintlab.sales_demo run --root /tmp/my-sales-demo
+```
+
+演示覆盖：不同许可下同一印样的分账差异、全透明 / 裁切 / 重叠 / 不重叠重复摆放、
+许可快照与操作号幂等、超退拒绝、结账后跨期退印与原账单不变、并发与重启、
+重置画布后账目与印样下载不变；贡献与单份分账均由演示脚本用独立实现
+（逐像素逐落墨直接算 `a × 上方透过率积`，再独立取整补分）核对。
+
 
 
 ```
@@ -228,13 +282,16 @@ paintlab/
                  plan_proof_merge（属性三方合并 + 成对顺序合并 + 环检测拓扑）、
                  ProofConflictError（逐块冲突原因）
   prints.py      PrintLibrary：印样/拼版登记、展览供稿名单、过滤渲染、prints.json 独立持久化
+  accounts.py    展览销售账：贡献分账（split_cents 取整+余量补分）、销售/退印/分期结账、
+                 操作号幂等（sales.json 独立持久化）
   api.py         stdlib ThreadingHTTPServer JSON API + 静态查看器（含 /api/proofs/* 路由）
   demo.py        双场景子进程重启演示与 Markdown 报告
   print_demo.py  印样库 HTTP 演示（真实服务子进程 + 重启 + 逐像素断言）
   proof_demo.py  区域校样 HTTP 演示（跨块分开调整 + 冲突整份不写入 + 重启续合 + 报告）
-  cli.py         `serve` / `demo` / `print-demo` / `proof-demo` / `selftest`
+  sales_demo.py  展览销售/退印/结账 HTTP 演示（独立算法核对分账 + 并发 + 重启 + 报告）
+  cli.py         `serve` / `demo` / `print-demo` / `proof-demo` / `sales-demo` / `selftest`
 web/             单页查看器（index.html + app.js + styles.css）
-tests/           88 个 unittest（含 test_proofs.py 35 例与 test_proof_demo_subprocess.py）
+tests/           110 个 unittest（含 test_proofs.py 35 例与三个子进程演示测试）
 ```
 
 烧录状态机（后端 `BurnState.status`）：
@@ -296,6 +353,21 @@ tests/           88 个 unittest（含 test_proofs.py 35 例与 test_proof_demo_
 | GET | `/api/exhibitions/<ex>/prints/<id>.png` | 按该展览当前名单过滤出图（透明 PNG，导出时舍入） |
 | GET | `/api/exhibitions/<ex>/prints/<id>` | 同上，JSON rgba8 预览 |
 | GET | `/`、`/app.js`、`/styles.css` | 内置查看器 |
+
+销售账路由（每个展览独立，操作号在展览内唯一；错误映射：未知销售/退印/账单 404，同号不同请求与超退 409，参数非法 400）：
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/api/exhibitions/<ex>/sales` | 登记销售 `{operation_id, print_id, quantity, unit_price_cents}`（后两者为正整数；`operation_id` 即本展览内的销售编号）→ 201 销售结果 |
+| GET | `/api/exhibitions/<ex>/sales` | 展览内全部销售（含已结账期的原始分账与许可快照） |
+| GET | `/api/exhibitions/<ex>/sales/<sale_id>` | 按编号核对：贡献、单份分账、总金额、许可快照、`returned_quantity`、`remaining_returnable` |
+| POST | `/api/exhibitions/<ex>/returns` | 退印 `{operation_id, sale_id, quantity}`（同一展览内的原销售编号）→ 201 退印结果（`reversed_split` 为负数） |
+| GET | `/api/exhibitions/<ex>/returns` | 全部退印（含原销售编号、份数、冲销分账） |
+| POST | `/api/exhibitions/<ex>/settle` | 结账封存本期 `{operation_id}` → 201 不可变账单 `B-0001…`（交易 + 各方净额），随后开启下一期 |
+| GET | `/api/exhibitions/<ex>/account` | 本期 + 全部已封存账单（交易明细与各方金额） |
+| GET | `/api/exhibitions/<ex>/period` | 仅本期（交易、各方净额、销售/退印/净额合计） |
+| GET | `/api/exhibitions/<ex>/bills`、`.../bills/<bill_id>` | 已封存账单列表 / 单张（内容封存后不再改变） |
+| GET | `/api/exhibitions/<ex>/operations/<op_id>` | 按操作号取当时结果（即使已结账、许可已变化） |
 
 curl 示例：
 
@@ -362,13 +434,35 @@ curl -o right-proof.png "localhost:8000/api/proofs/$PID/blocks/1/0.png?matte=non
 curl -s -X POST localhost:8000/api/proofs/$PID/merge | python3 -m json.tool
 ```
 
+销售账 curl 示例（完整可运行版本由 `./run_sales_demo.sh` 驱动，并用独立算法逐方核对贡献与分账）：
+
+```bash
+# 登记销售：展览编号 + 印样编号 + 售出份数 + 每份实收（整数分）+ 本展览内唯一操作号
+curl -s -X POST localhost:8000/api/exhibitions/hall-a/sales -H 'Content-Type: application/json' \
+  -d '{"operation_id":"S1","print_id":"P-0001","quantity":3,"unit_price_cents":100}'
+
+# 按编号核对单份分账与剩余可退份数
+curl -s localhost:8000/api/exhibitions/hall-a/sales/S1 | python3 -m json.tool
+
+# 退印（累计不得超过售出份数）；已结账销售的退印计入登记退印时的本期
+curl -s -X POST localhost:8000/api/exhibitions/hall-a/returns -H 'Content-Type: application/json' \
+  -d '{"operation_id":"R1","sale_id":"S1","quantity":1}'
+
+# 结账封存本期并开启下一期；再查本期 / 已封存账单 / 按操作号取原结果
+curl -s -X POST localhost:8000/api/exhibitions/hall-a/settle -H 'Content-Type: application/json' \
+  -d '{"operation_id":"C1"}'
+curl -s localhost:8000/api/exhibitions/hall-a/account | python3 -m json.tool
+curl -s localhost:8000/api/exhibitions/hall-a/bills/B-0001 | python3 -m json.tool
+curl -s localhost:8000/api/exhibitions/hall-a/operations/S1 | python3 -m json.tool
+```
+
 > 真实部署时，`LossyStationLink` 只是故障注入；正常链路直连 `BurnStation`（可把它换成
 > HTTP/gRPC 客户端，只要保留 `submit(BurnRequest)->StationRecord` 与
 > `read_record(burn_id)->StationRecord|None` 两个语义和 `burn_id` 幂等约定）。
 
 ## 6. 测试覆盖
 
-`tests/` 共 88 个用例：
+`tests/` 共 110 个用例：
 
 - `test_rational.py`：预乘公式、.5 四舍五入、两次半透明叠色的精确分数、顺序敏感性；
 - `test_geometry.py`：矩形校验/求交、分块跨切、边缘残块；
@@ -389,6 +483,11 @@ curl -s -X POST localhost:8000/api/proofs/$PID/merge | python3 -m json.tool
   六线程并发合入/编辑/导出无损坏、HTTP 全链路与 409 conflicts 结构；
 - `test_proof_demo_subprocess.py`：以子进程跑完整 `paintlab.proof_demo run`，校验
   `PROOF_DEMO_REPORT.md`、38 项断言全过与关键 PNG / state.json 产物。
+- `test_sales.py`（20 例）：展览销售账——分账舍入（取整 + 余量降序 + 同余量按供稿编号序、画室殿后、全透明归画室、贡献 0 不参与）、
+  贡献公式（叠层精确分数、未许可/完全遮住/裁掉为 0、重复摆放分别参与、总贡献 = 像素不透明度之和）、
+  销售/退印/结账/跨期退印与原账单不变、操作号幂等与冲突、账本持久化、HTTP 全链路与错误映射、重置画布不改账本；
+- `test_sales_demo_subprocess.py`：以子进程跑完整 `paintlab.sales_demo run`，校验
+  `SALES_DEMO_REPORT.md`、100 项断言全过与 sales.json / state.json / prints.json 产物。
 
 ## 7. 设计边界与说明
 
@@ -397,6 +496,11 @@ curl -s -X POST localhost:8000/api/proofs/$PID/merge | python3 -m json.tool
 - **同块并发烧录**：同一时刻每个块最多一个 `pending` 烧录；不同块互不阻塞。需要连续多次烧同一块时，
   等前一次收敛（确认或失败）后再发起；确认后的新烧录会把最新整图（含上一层底）再次快照成新底。
 - **笔迹不可删除、可隐藏/重排**：题目只要求重排与隐藏；模型保留全部笔迹与 seq 以支撑顺序不变量。
+- **销售账的贡献是“解析式”而非逐像素图像差分**：贡献只取决于印样内容（图层 / 拼版 / 摆放）
+  与许可快照，因此一次销售登记不重渲染 PNG，也不受之后画布、印样库新登记、许可变化影响；
+  分账全程 `Fraction`，整数分只在 `split_cents` 的最后一步产生。
+- **操作号即销售编号 / 退印编号**：同一个展览内销售、退印、结账共用一个操作号命名空间，
+  因此同号跨类型也是冲突（409）；销售编号天然满足“同一展览内唯一”。
 - **全局 z 序与块实际顺序并存**：`CanvasDocument.strokes` 的全局列表仍是全局移动 / 画布总览的
   唯一全局顺序，旧测试与直接使用模型的代码语义不变；`CanvasDocument.block_states[key]` 保存
   校样合入后该块独立的底→顶顺序与块级可见性 / 不透明度覆盖，缺省（`order` 为空）时块顺序

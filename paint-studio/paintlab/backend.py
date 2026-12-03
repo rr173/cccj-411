@@ -26,6 +26,17 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .accounts import (
+    AccountingLedger,
+    BillNotFoundError,
+    OperationConflictError,
+    OverReturnError,
+    ReturnNotFoundError,
+    SaleNotFoundError,
+    require_operation_id,
+    require_positive_int,
+    require_print_id,
+)
 from .composite import capture_block_candidate, render_resolved_block
 from .geometry import block_key
 from .image import RationalImage, encode_png
@@ -193,6 +204,8 @@ class PaintBackend:
         # 印样库：独立文件持久化，与 state.json / 烧录台磁盘互不影响；
         # init_canvas 重置画布时也不会触碰它。
         self.prints = PrintLibrary(self.state_dir / "prints.json")
+        # 展览销售账：再一个独立文件（sales.json），同样不随画布重置改变。
+        self.accounts = AccountingLedger(self.state_dir / "sales.json")
 
     # ------------------------------------------------------------------ #
     # 生命周期 / 持久化
@@ -832,8 +845,137 @@ class PaintBackend:
         return encode_png(image.width, image.height, image.export_flat_rgba8(matte=None))
 
     # ------------------------------------------------------------------ #
-    # 区域校样：创建 / 按块调整 / 预览 / 合入 / 丢弃
+    # 展览销售账：销售登记 / 退印 / 分期结账
     #
+    # 与出图同款的一致性：把“取许可名单 + 算贡献 + 登记账目”放在同一把锁
+    # 内，因此并发的销售 / 许可更新 / 退印 / 结账总能按某个完整顺序解释，
+    # 每笔交易只归入一期。操作号幂等：同号同请求原样返回当时的结果，
+    # 即使之后已结账或许可已变化。
+    # ------------------------------------------------------------------ #
+
+    def _sale_fingerprint(
+        self, exhibition: str, print_id: str, quantity: int, unit_price_cents: int
+    ) -> str:
+        return AccountingLedger.fingerprint(
+            "sale",
+            {
+                "exhibition": exhibition,
+                "print_id": print_id,
+                "quantity": quantity,
+                "unit_price_cents": unit_price_cents,
+            },
+        )
+
+    def record_sale(
+        self,
+        exhibition: str,
+        operation_id: str,
+        *,
+        print_id: str,
+        quantity: int,
+        unit_price_cents: int,
+    ) -> dict[str, Any]:
+        """登记一笔销售：按登记成功时该展览的许可与实际画面分账。"""
+        with self._lock:
+            exhibition = self.accounts.check_exhibition(exhibition)
+            operation_id = require_operation_id(operation_id)
+            print_id = require_print_id(print_id)
+            quantity = require_positive_int("quantity", quantity)
+            unit_price_cents = require_positive_int("unit_price_cents", unit_price_cents)
+            fingerprint = self._sale_fingerprint(exhibition, print_id, quantity, unit_price_cents)
+            existing = self.accounts.check_operation(
+                exhibition, operation_id, "sale", fingerprint
+            )
+            if existing is not None:
+                return existing
+            # 印样必须存在（未知编号 404），许可与贡献都取“这一刻”的快照。
+            self.prints.get(print_id)
+            allowed = self.prints.suppliers_for(exhibition)
+            contributions = self.prints.contributions(print_id, allowed)
+            return self.accounts.record_sale(
+                exhibition,
+                operation_id,
+                fingerprint,
+                print_id=print_id,
+                quantity=quantity,
+                unit_price_cents=unit_price_cents,
+                license_suppliers=sorted(allowed),
+                contributions=contributions,
+            )
+
+    def record_return(
+        self,
+        exhibition: str,
+        operation_id: str,
+        *,
+        sale_id: str,
+        quantity: int,
+    ) -> dict[str, Any]:
+        """按原销售单份分账冲销退印，计入登记退印时的本期。"""
+        with self._lock:
+            exhibition = self.accounts.check_exhibition(exhibition)
+            operation_id = require_operation_id(operation_id)
+            sale_id = require_operation_id(sale_id)
+            quantity = require_positive_int("quantity", quantity)
+            fingerprint = AccountingLedger.fingerprint(
+                "return",
+                {"exhibition": exhibition, "sale_id": sale_id, "quantity": quantity},
+            )
+            existing = self.accounts.check_operation(
+                exhibition, operation_id, "return", fingerprint
+            )
+            if existing is not None:
+                return existing
+            return self.accounts.record_return(
+                exhibition, operation_id, fingerprint, sale_id=sale_id, quantity=quantity
+            )
+
+    def settle_exhibition(self, exhibition: str, operation_id: str) -> dict[str, Any]:
+        """封存本期账单并开启下一期。"""
+        with self._lock:
+            exhibition = self.accounts.check_exhibition(exhibition)
+            operation_id = require_operation_id(operation_id)
+            fingerprint = AccountingLedger.fingerprint(
+                "settlement", {"exhibition": exhibition}
+            )
+            existing = self.accounts.check_operation(
+                exhibition, operation_id, "settlement", fingerprint
+            )
+            if existing is not None:
+                return existing
+            return self.accounts.record_settlement(exhibition, operation_id, fingerprint)
+
+    # —— 账务查询（全部只读，不加文档锁，账本自带锁） ——
+
+    def sale_view(self, exhibition: str, sale_id: str) -> dict[str, Any]:
+        return self.accounts.sale(exhibition, sale_id)
+
+    def sales_view(self, exhibition: str) -> list[dict[str, Any]]:
+        return self.accounts.list_sales(exhibition)
+
+    def return_view(self, exhibition: str, return_id: str) -> dict[str, Any]:
+        return self.accounts.return_(exhibition, return_id)
+
+    def returns_view(self, exhibition: str) -> list[dict[str, Any]]:
+        return self.accounts.list_returns(exhibition)
+
+    def current_period_view(self, exhibition: str) -> dict[str, Any]:
+        return self.accounts.current_period(exhibition)
+
+    def bills_view(self, exhibition: str) -> list[dict[str, Any]]:
+        return self.accounts.list_bills(exhibition)
+
+    def bill_view(self, exhibition: str, bill_id: str) -> dict[str, Any]:
+        return self.accounts.bill(exhibition, bill_id)
+
+    def account_view(self, exhibition: str) -> dict[str, Any]:
+        return self.accounts.account_view(exhibition)
+
+    def operation_view(self, exhibition: str, operation_id: str) -> dict[str, Any]:
+        return self.accounts.operation(exhibition, operation_id)
+
+    # ------------------------------------------------------------------ #
+    # 区域校样：创建 / 按块调整 / 预览 / 合入 / 丢弃
     # 所有方法都在 self._lock 内完成“计算 + 变更 + 原子落盘”，因此合入与
     # 原画编辑、烧录、查询 / 导出并发时，外部观察到的等价于某个完整顺序；
     # 冲突路径在任何文档 / 校样状态写入之前抛出，整份校样不会部分落盘。

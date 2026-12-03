@@ -1,6 +1,6 @@
 [serve] 新建画布 32x16 block=8，状态目录 demo_prints_run/backend
 [serve] 烧录台磁盘: demo_prints_run/station（已有真实记录 0 条）
-[serve] PaintLab API 监听 http://127.0.0.1:49859
+[serve] PaintLab API 监听 http://127.0.0.1:39443
 [api] 127.0.0.1 "GET /api/health HTTP/1.1" 200 -
 [api] 127.0.0.1 "PUT /api/canvas HTTP/1.1" 201 -
 [api] 127.0.0.1 "POST /api/strokes HTTP/1.1" 201 -

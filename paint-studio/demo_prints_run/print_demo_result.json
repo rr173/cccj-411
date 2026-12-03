@@ -51,12 +51,12 @@
     "stroke_bob_supplier": true
   },
   "console": [
-    "[demo] 服务子进程 1 已启动: http://127.0.0.1:49859（state=demo_prints_run/backend, station=demo_prints_run/station）",
+    "[demo] 服务子进程 1 已启动: http://127.0.0.1:39443（state=demo_prints_run/backend, station=demo_prints_run/station）",
     "[1] 初始化画布 16x8/block=8，录入三条笔迹（base 画室自有、alice、bob），烧录左块",
     "  断言 stroke_base_studio_owned: PASS — 未注明供稿编号 → 画室自有",
     "  断言 stroke_alice_supplier: PASS",
     "  断言 stroke_bob_supplier: PASS",
-    "  断言 burn1_confirmed: PASS — 回执 record=REC-000001-3bd88e5b",
+    "  断言 burn1_confirmed: PASS — 回执 record=REC-000001-0860b52a",
     "[2] 凭 burn-1 回执登记印样 P-0001，再登记拼版 P-0002 / 嵌套拼版 P-0003",
     "  断言 print_id_fixed: PASS — P-0001",
     "  断言 print_layers_full_stack: PASS — 印样包含完整图层栈（画室底 + alice + bob）",
@@ -92,7 +92,7 @@
     "  断言 canvas_actually_reset: PASS",
     "  断言 print_survives_canvas_reset: PASS",
     "[10] 杀掉服务子进程，换全新进程（同一状态目录）重启",
-    "[demo] 服务子进程 2 已启动: http://127.0.0.1:59551",
+    "[demo] 服务子进程 2 已启动: http://127.0.0.1:55301",
     "  断言 exhibitions_persisted: PASS — 展览名单随 prints.json 持久化",
     "  断言 print_downloadable_after_restart: PASS — 重启后 P-0001 按 hall-b 当前名单出图，字节一致",
     "  断言 p4_after_restart_shows_bob: PASS — 8x16 全图比对，不符像素 0 个",
@@ -102,7 +102,7 @@
   ],
   "details": {
     "bob_only_exact": "8x8 全图比对，不符像素 0 个",
-    "burn1_confirmed": "回执 record=REC-000001-3bd88e5b",
+    "burn1_confirmed": "回执 record=REC-000001-0860b52a",
     "burn2_confirmed": "",
     "burns_untouched_by_print_ops": "",
     "canvas_actually_reset": "",

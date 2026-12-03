@@ -1,0 +1,2 @@
+{"at": "2026-12-03T19:40:07.284+00:00", "burn_id": "burn-left", "event": "burn_committed", "image_digest": "dd9c7150d4a19b795f0188730b2177f887c21c59959d71e0694cff42b8244340", "included": ["stroke-1", "stroke-2", "stroke-3", "stroke-4"], "record_id": "REC-000001-effdf286", "station_seq": 1}
+{"at": "2026-12-03T19:40:07.328+00:00", "burn_id": "burn-right", "event": "burn_committed", "image_digest": "140140ff6c5c44284fc238b02c36f371cfaf1fad70ce800e4866be56d25f25da", "included": ["stroke-5", "stroke-6", "stroke-7"], "record_id": "REC-000002-70501eab", "station_seq": 2}

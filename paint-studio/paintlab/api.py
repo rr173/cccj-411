@@ -37,6 +37,16 @@
 * ``GET/PUT/POST /api/exhibitions/<ex>/suppliers``  查询 / 设定某展览名单 ``{suppliers:[...]}``
 * ``GET  /api/exhibitions/<ex>/prints/<id>.png``    按该展览当前名单过滤出图（透明 PNG）
 * ``GET  /api/exhibitions/<ex>/prints/<id>``        同上，JSON rgba8 预览
+* ``POST /api/exhibitions/<ex>/sales``               登记销售 ``{operation_id,print_id,quantity,unit_price_cents}``
+* ``GET  /api/exhibitions/<ex>/sales``               全部销售（含已结账期的原始分账）
+* ``GET  /api/exhibitions/<ex>/sales/<sale_id>``     按编号核对单份分账与剩余可退份数
+* ``GET  /api/exhibitions/<ex>/returns``             退印列表（含原销售编号与冲销分账）
+* ``POST /api/exhibitions/<ex>/returns``             退印 ``{operation_id,sale_id,quantity}``
+* ``POST /api/exhibitions/<ex>/settle``              结账封存本期 ``{operation_id}`` → 不可变账单
+* ``GET  /api/exhibitions/<ex>/account``             本期 + 全部已封存账单（交易与各方金额）
+* ``GET  /api/exhibitions/<ex>/period``              仅本期（交易与各方净额）
+* ``GET  /api/exhibitions/<ex>/bills`` / ``.../bills/<bill_id>``   已封存账单列表 / 单张
+* ``GET  /api/exhibitions/<ex>/operations/<op_id>``  按操作号取当时结果
 * ``GET  /`` 与 ``/app.js``、``/styles.css`` 提供内置极简查看器（``web/``）。
 """
 
@@ -48,12 +58,21 @@ import uuid
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
 from .backend import (
     BurnInProgressError,
     PaintBackend,
     PaintBackendError,
+)
+from .accounts import (
+    AccountingError,
+    BillNotFoundError as AccountBillNotFoundError,
+    OperationConflictError,
+    OverReturnError,
+    ReturnNotFoundError as AccountReturnNotFoundError,
+    SaleNotFoundError as AccountSaleNotFoundError,
 )
 from .proofs import (
     ProofConflictError,
@@ -160,11 +179,30 @@ def build_server(
                     return self._send_json(backend.print_view(pid))
                 if path == "/api/exhibitions":
                     return self._send_json({"exhibitions": backend.list_exhibitions()})
+                if path == "/api/sales":
+                    ex = self._query().get("exhibition")
+                    if not ex:
+                        raise ValueError("缺少 exhibition 查询参数")
+                    return self._send_json({"exhibition": ex, "sales": backend.sales_view(ex)})
+                if path == "/api/account":
+                    ex = self._query().get("exhibition")
+                    if not ex:
+                        raise ValueError("缺少 exhibition 查询参数")
+                    return self._send_json(backend.account_view(ex))
                 if path.startswith("/api/exhibitions/"):
                     return self._handle_exhibition_get(path)
                 return self._serve_static(path)
             except _HttpError as exc:
                 return self._send_error_json(ex.status, str(exc))
+            except OperationConflictError as exc:
+                return self._send_error_json(409, str(exc))
+            except OverReturnError as exc:
+                return self._send_error_json(409, str(exc))
+            except (AccountSaleNotFoundError, AccountReturnNotFoundError,
+                    AccountBillNotFoundError) as exc:
+                return self._send_error_json(404, str(exc))
+            except AccountingError as exc:
+                return self._send_error_json(404, str(exc))
             except PrintNotFoundError as exc:
                 return self._send_error_json(404, str(exc))
             except ProofNotFoundError as exc:
@@ -251,9 +289,72 @@ def build_server(
                     ex = unquote(path.split("/")[3])
                     allowed = backend.set_exhibition_suppliers(ex, body.get("suppliers", []))
                     return self._send_json({"exhibition": ex, "suppliers": allowed})
+                if path in ("/api/sales", "/api/returns", "/api/settle"):
+                    ex = _first(body, "exhibition", "exhibition_id", "ex")
+                    if ex is None:
+                        raise ValueError("缺少 exhibition（展览编号）")
+                    ex = str(ex)
+                    if path == "/api/sales":
+                        result = backend.record_sale(
+                            ex,
+                            _first(body, "operation_id", "op_id", "operation"),
+                            print_id=_first(body, "print_id", "print"),
+                            quantity=_first(body, "quantity", "copies"),
+                            unit_price_cents=_first(
+                                body, "unit_price_cents", "unit_price", "price_cents"
+                            ),
+                        )
+                    elif path == "/api/returns":
+                        result = backend.record_return(
+                            ex,
+                            _first(body, "operation_id", "op_id", "operation"),
+                            sale_id=_first(body, "sale_id", "sale", "original_sale_id"),
+                            quantity=_first(body, "quantity", "copies"),
+                        )
+                    else:
+                        result = backend.settle_exhibition(
+                            ex, _first(body, "operation_id", "op_id", "operation")
+                        )
+                    return self._send_json(result, status=HTTPStatus.CREATED)
+                if path.startswith("/api/exhibitions/") and path.endswith("/sales"):
+                    ex = unquote(path.split("/")[3])
+                    result = backend.record_sale(
+                        ex,
+                        _first(body, "operation_id", "op_id", "operation"),
+                        print_id=_first(body, "print_id", "print"),
+                        quantity=_first(body, "quantity", "copies"),
+                        unit_price_cents=_first(
+                            body, "unit_price_cents", "unit_price", "price_cents"
+                        ),
+                    )
+                    return self._send_json(result, status=HTTPStatus.CREATED)
+                if path.startswith("/api/exhibitions/") and path.endswith("/returns"):
+                    ex = unquote(path.split("/")[3])
+                    result = backend.record_return(
+                        ex,
+                        _first(body, "operation_id", "op_id", "operation"),
+                        sale_id=_first(body, "sale_id", "sale", "original_sale_id"),
+                        quantity=_first(body, "quantity", "copies"),
+                    )
+                    return self._send_json(result, status=HTTPStatus.CREATED)
+                if path.startswith("/api/exhibitions/") and path.endswith("/settle"):
+                    ex = unquote(path.split("/")[3])
+                    result = backend.settle_exhibition(
+                        ex, _first(body, "operation_id", "op_id", "operation")
+                    )
+                    return self._send_json(result, status=HTTPStatus.CREATED)
                 return self._send_error_json(404, f"未知路由: POST {path}")
             except _HttpError as exc:
                 return self._send_error_json(ex.status, str(exc))
+            except OperationConflictError as exc:
+                return self._send_error_json(409, str(exc))
+            except OverReturnError as exc:
+                return self._send_error_json(409, str(exc))
+            except (AccountSaleNotFoundError, AccountReturnNotFoundError,
+                    AccountBillNotFoundError) as exc:
+                return self._send_error_json(404, str(exc))
+            except AccountingError as exc:
+                return self._send_error_json(404, str(exc))
             except PrintNotFoundError as exc:
                 return self._send_error_json(404, str(exc))
             except ProofNotFoundError as exc:
@@ -355,6 +456,22 @@ def build_server(
                         "rgba8": image.export_rgba8(matte=None),
                     }
                 )
+            if len(parts) >= 4 and parts[3] == "sales":
+                if len(parts) == 4:
+                    return self._send_json({"exhibition": ex, "sales": backend.sales_view(ex)})
+                return self._send_json(backend.sale_view(ex, unquote(parts[4])))
+            if len(parts) == 4 and parts[3] == "returns":
+                return self._send_json({"exhibition": ex, "returns": backend.returns_view(ex)})
+            if len(parts) == 4 and parts[3] == "period":
+                return self._send_json(backend.current_period_view(ex))
+            if len(parts) == 4 and parts[3] == "account":
+                return self._send_json(backend.account_view(ex))
+            if len(parts) == 4 and parts[3] == "bills":
+                return self._send_json({"exhibition": ex, "bills": backend.bills_view(ex)})
+            if len(parts) == 5 and parts[3] == "bills":
+                return self._send_json(backend.bill_view(ex, unquote(parts[4])))
+            if len(parts) == 5 and parts[3] == "operations":
+                return self._send_json(backend.operation_view(ex, unquote(parts[4])))
             return self._send_error_json(404, f"未知路由: GET {path}")
 
         def _send_proof_conflict(self, exc: ProofConflictError) -> None:
@@ -497,6 +614,14 @@ def build_server(
 
     server = ThreadingHTTPServer((host, port), PaintHandler)
     return server
+
+
+def _first(payload: dict, *names: str) -> Any:
+    """取第一个存在的请求字段（支持常见别名）；校验仍由后端统一做。"""
+    for name in names:
+        if name in payload and payload[name] is not None:
+            return payload[name]
+    return None
 
 
 class _HttpError(Exception):

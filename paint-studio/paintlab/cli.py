@@ -50,6 +50,12 @@ def _cmd_proof_demo(args: argparse.Namespace) -> int:
     return proof_demo.main(args.demo_args)
 
 
+def _cmd_sales_demo(args: argparse.Namespace) -> int:
+    from . import sales_demo
+
+    return sales_demo.main(args.demo_args)
+
+
 def _cmd_selftest(_args: argparse.Namespace) -> int:
     loader = unittest.TestLoader()
     suite = loader.discover(str(PROJECT_ROOT / "tests"), pattern="test_*.py")
@@ -83,6 +89,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_proof_demo = sub.add_parser("proof-demo", help="运行区域校样 HTTP 演示（参数透传给 paintlab.proof_demo）")
     p_proof_demo.add_argument("demo_args", nargs=argparse.REMAINDER, help="例如 run --root demo_proofs_run")
     p_proof_demo.set_defaults(func=_cmd_proof_demo)
+
+    p_sales_demo = sub.add_parser("sales-demo", help="运行展览销售/退印/结账 HTTP 演示（参数透传给 paintlab.sales_demo）")
+    p_sales_demo.add_argument("demo_args", nargs=argparse.REMAINDER, help="例如 run --root demo_sales_run")
+    p_sales_demo.set_defaults(func=_cmd_sales_demo)
 
     p_test = sub.add_parser("selftest", help="运行 tests/ 下的全部 unittest")
     p_test.set_defaults(func=_cmd_selftest)

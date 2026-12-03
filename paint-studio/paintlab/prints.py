@@ -29,6 +29,7 @@ import json
 import os
 import threading
 from dataclasses import dataclass, field
+from fractions import Fraction
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -325,7 +326,7 @@ class PrintLibrary:
     # ------------------------------------------------------------------ #
 
     @staticmethod
-    def _check_exhibition_id(exhibition: str) -> str:
+    def check_exhibition_id(exhibition: str) -> str:
         if not isinstance(exhibition, str) or not exhibition.strip():
             raise ValueError("展览编号必须是非空字符串")
         exhibition = exhibition.strip()
@@ -336,7 +337,7 @@ class PrintLibrary:
     def set_suppliers(self, exhibition: str, suppliers: Any) -> list[str]:
         """管理员设定某展览当前获准的供稿编号名单（整体替换）。"""
         with self._lock:
-            exhibition = self._check_exhibition_id(exhibition)
+            exhibition = self.check_exhibition_id(exhibition)
             allowed = _require_supplier_list(suppliers)
             self._exhibitions[exhibition] = allowed
             self.save()
@@ -395,8 +396,119 @@ class PrintLibrary:
             return sorted(seen)
 
     # ------------------------------------------------------------------ #
-    # 渲染（过滤发生在渲染时刻；调用方传入一致的名单快照）
+    # 渲染与分账贡献（过滤发生在渲染时刻；调用方传入一致的名单快照）
+    #
+    # 一颗“落墨”：矩形 + 归属方 + 不透明度 + 预乘颜色。拼版把子印样的落墨
+    # 整体平移后接在自己的落墨之后——这正是 source-over 的可结合性：整栈叠
+    # 到画幅上，等价于把各颗落墨按次序逐颗盖上去。
     # ------------------------------------------------------------------ #
+
+    def _burn_stamps(
+        self, p: Print, allowed: frozenset[str]
+    ) -> list[tuple[Rect, str | None, Fraction, PremulColor]]:
+        """烧录印样按原有叠放次序的全部落墨（已裁到印样画幅，坐标为画幅局部）。"""
+        clip = Rect(p.origin_x, p.origin_y, p.origin_x + p.width, p.origin_y + p.height)
+        stamps: list[tuple[Rect, str | None, Fraction, PremulColor]] = []
+        for layer in p.layers:
+            if layer.supplier is not None and layer.supplier not in allowed:
+                continue  # 未获许可：抽掉图层，下方颜料自然显露，也不参与贡献
+            supplier = None if layer.supplier is None else str(layer.supplier)
+            src = PremulColor.from_integer_rgba(layer.r, layer.g, layer.b, layer.opacity)
+            alpha = Fraction(layer.opacity, 255)
+            for rect in layer.rects:
+                inter = rect.intersection(clip)
+                if inter is not None:
+                    local = Rect(
+                        inter.x0 - p.origin_x,
+                        inter.y0 - p.origin_y,
+                        inter.x1 - p.origin_x,
+                        inter.y1 - p.origin_y,
+                    )
+                    stamps.append((local, supplier, alpha, src))
+        return stamps
+
+    def _composite_stamps(
+        self,
+        p: Print,
+        allowed: frozenset[str],
+        memo: dict[str, list[tuple[Rect, str | None, Fraction, PremulColor]]],
+    ) -> list[tuple[Rect, str | None, Fraction, PremulColor]]:
+        """拼版在自身画幅局部坐标里的全部落墨：引用按从下到上逐项平移拼接。
+
+        子印样的落墨在子画幅内已裁过一次；这里再裁到本拼版画幅——超出画幅
+        的摆放不会带进上层拼版（与逐层出图的语义一致）。
+        """
+        frame = Rect(0, 0, p.width, p.height)
+        stamps: list[tuple[Rect, str | None, Fraction, PremulColor]] = []
+        for item in p.items:
+            for rect, supplier, alpha, src in self._stamps(item.print_id, allowed, memo):
+                translated = Rect(
+                    rect.x0 + item.dx, rect.y0 + item.dy, rect.x1 + item.dx, rect.y1 + item.dy
+                )
+                inter = translated.intersection(frame)
+                if inter is not None:
+                    stamps.append((inter, supplier, alpha, src))
+        return stamps
+
+    def _stamps(
+        self,
+        print_id: str,
+        allowed: frozenset[str],
+        memo: dict[str, list[tuple[Rect, str | None, Fraction, PremulColor]]],
+    ) -> list[tuple[Rect, str | None, Fraction, PremulColor]]:
+        """展开印样的全部落墨（画幅局部坐标）；同一编号展开一次，多次摆放各自平移。"""
+        if print_id in memo:
+            return memo[print_id]
+        p = self._prints.get(print_id)
+        if p is None:
+            raise PrintNotFoundError(f"未知印样编号: {print_id}")
+        if p.kind == "burn":
+            stamps = self._burn_stamps(p, allowed)
+        else:
+            stamps = self._composite_stamps(p, allowed, memo)
+        memo[print_id] = stamps
+        return stamps
+
+    @staticmethod
+    def _flatten_stamps(
+        width: int,
+        height: int,
+        stamps: list[tuple[Rect, str | None, Fraction, PremulColor]],
+    ) -> tuple[RationalImage, dict[str | None, Fraction]]:
+        """把一组落墨压平成 ``width×height`` 成品，并统计各方贡献。
+
+        落墨按给定次序 source-over；超出画幅的部分裁掉，不参与像素也不参与
+        贡献。对每个成品像素，各方贡献 = 该像素上全部落墨
+        ``a × (上方保留落墨的 (1-a) 之积)``，从顶到底回扫即可。
+        """
+        img = RationalImage.transparent(width, height)
+        contributions: dict[str | None, Fraction] = {}
+        clip = Rect(0, 0, width, height)
+        stacks: list[list[tuple[str | None, Fraction]] | None] = [None] * (width * height)
+        for rect, supplier, alpha, src in stamps:
+            inter = rect.intersection(clip)
+            if inter is None:
+                continue
+            for y in range(inter.y0, inter.y1):
+                base = y * width
+                for x in range(inter.x0, inter.x1):
+                    i = base + x
+                    stack = stacks[i]
+                    if stack is None:
+                        stack = stacks[i] = []
+                    stack.append((supplier, alpha))
+                    img.pixels[i] = src.over(img.pixels[i])
+        for i, stack in enumerate(stacks):
+            if not stack:
+                continue
+            transmission = Fraction(1)
+            for supplier, alpha in reversed(stack):
+                if alpha and transmission:
+                    contributions[supplier] = (
+                        contributions.get(supplier, Fraction(0)) + alpha * transmission
+                    )
+                transmission *= 1 - alpha
+        return img, contributions
 
     def render(self, print_id: str, allowed: Iterable[str]) -> RationalImage:
         """按获准名单渲染印样为有理数图像（不做整数舍入）。
@@ -406,57 +518,30 @@ class PrintLibrary:
         """
         allowed_set = frozenset(allowed)
         with self._lock:
-            return self._render(print_id, allowed_set, {})
+            return self._render_contrib(print_id, allowed_set, {})[0]
 
-    def _render(
+    def contributions(self, print_id: str, allowed: Iterable[str]) -> dict[str | None, Fraction]:
+        """按获准名单计算印样成品上各方颜料的精确不透明度贡献。
+
+        定义（沿用经典 source-over）：一次落墨的贡献 = 该次落墨的不透明度
+        × 其上方**保留**颜料的透过率（各层 ``(1-a)`` 之积）。贡献按印样成品
+        的每个像素求和；被画幅裁掉、被上方不透明颜料完全遮住、或未获许可
+        的落墨贡献为 0。同一印样的多次摆放（拼版）分别参与，贡献相加。
+        画室自有颜料（``supplier=None``）作为单独一方。
+        """
+        allowed_set = frozenset(allowed)
+        with self._lock:
+            return dict(self._render_contrib(print_id, allowed_set, {})[1])
+
+    def _render_contrib(
         self,
         print_id: str,
         allowed: frozenset[str],
-        memo: dict[str, RationalImage],
-    ) -> RationalImage:
-        if print_id in memo:
-            return memo[print_id]
+        memo: dict[str, list[tuple[Rect, str | None, Fraction, PremulColor]]],
+    ) -> tuple[RationalImage, dict[str | None, Fraction]]:
         p = self._prints.get(print_id)
         if p is None:
             raise PrintNotFoundError(f"未知印样编号: {print_id}")
-        if p.kind == "burn":
-            img = self._render_burn(p, allowed)
-        else:
-            img = self._render_composite(p, allowed, memo)
-        memo[print_id] = img  # 同一编号在一次渲染中只算一次（可重复引用）
-        return img
+        stamps = self._stamps(print_id, allowed, memo)
+        return self._flatten_stamps(p.width, p.height, stamps)
 
-    @staticmethod
-    def _render_burn(p: Print, allowed: frozenset[str]) -> RationalImage:
-        img = RationalImage.transparent(p.width, p.height)
-        clip = Rect(p.origin_x, p.origin_y, p.origin_x + p.width, p.origin_y + p.height)
-        for layer in p.layers:
-            if layer.supplier is not None and layer.supplier not in allowed:
-                continue  # 抽掉未获准供稿者的图层，下方颜料自然显露
-            src = PremulColor.from_integer_rgba(layer.r, layer.g, layer.b, layer.opacity)
-            for rect in layer.rects:
-                img.stamp_global_rect(rect, src, origin_x=p.origin_x, origin_y=p.origin_y, clip_global=clip)
-        return img
-
-    def _render_composite(
-        self,
-        p: Print,
-        allowed: frozenset[str],
-        memo: dict[str, RationalImage],
-    ) -> RationalImage:
-        img = RationalImage.transparent(p.width, p.height)
-        for item in p.items:
-            sub = self._render(item.print_id, allowed, memo)
-            # 把子图按整点偏移 source-over 到画幅上，画幅外裁掉。
-            x0 = max(0, item.dx)
-            y0 = max(0, item.dy)
-            x1 = min(p.width, item.dx + sub.width)
-            y1 = min(p.height, item.dy + sub.height)
-            for ty in range(y0, y1):
-                srow = (ty - item.dy) * sub.width
-                trow = ty * p.width
-                for tx in range(x0, x1):
-                    sp = sub.pixels[srow + (tx - item.dx)]
-                    ti = trow + tx
-                    img.pixels[ti] = sp.over(img.pixels[ti])
-        return img

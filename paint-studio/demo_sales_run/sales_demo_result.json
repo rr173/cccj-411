@@ -1,0 +1,862 @@
+{
+  "bill_b1": {
+    "bill_id": "B-0001",
+    "exhibition": "hall-a",
+    "net_cents": 841,
+    "opened_at": "2026-12-03T19:40:07.466+00:00",
+    "operation_id": "C1",
+    "parties": [
+      {
+        "cents": 96,
+        "studio": false,
+        "supplier": "alice"
+      },
+      {
+        "cents": 237,
+        "studio": false,
+        "supplier": "bob"
+      },
+      {
+        "cents": 508,
+        "studio": true,
+        "supplier": null
+      }
+    ],
+    "period": 1,
+    "return_cents": -300,
+    "sale_cents": 1141,
+    "sealed_at": "2026-12-03T19:40:07.663+00:00",
+    "transactions": [
+      {
+        "amount_cents": 300,
+        "at": "2026-12-03T19:40:07.466+00:00",
+        "operation_id": "S1",
+        "print_id": "P-0001",
+        "quantity": 3,
+        "sale_id": "S1",
+        "split": [
+          {
+            "cents": 48,
+            "contribution": [
+              512,
+              51
+            ],
+            "contribution_text": "512/51",
+            "studio": false,
+            "supplier": "alice"
+          },
+          {
+            "cents": 75,
+            "contribution": [
+              16,
+              1
+            ],
+            "contribution_text": "16/1",
+            "studio": false,
+            "supplier": "bob"
+          },
+          {
+            "cents": 177,
+            "contribution": [
+              1936,
+              51
+            ],
+            "contribution_text": "1936/51",
+            "studio": true,
+            "supplier": null
+          }
+        ],
+        "type": "sale",
+        "unit_price_cents": 100
+      },
+      {
+        "amount_cents": 500,
+        "at": "2026-12-03T19:40:07.519+00:00",
+        "operation_id": "S4",
+        "print_id": "P-0003",
+        "quantity": 2,
+        "sale_id": "S4",
+        "split": [
+          {
+            "cents": 78,
+            "contribution": [
+              1024,
+              51
+            ],
+            "contribution_text": "1024/51",
+            "studio": false,
+            "supplier": "alice"
+          },
+          {
+            "cents": 126,
+            "contribution": [
+              32,
+              1
+            ],
+            "contribution_text": "32/1",
+            "studio": false,
+            "supplier": "bob"
+          },
+          {
+            "cents": 296,
+            "contribution": [
+              3872,
+              51
+            ],
+            "contribution_text": "3872/51",
+            "studio": true,
+            "supplier": null
+          }
+        ],
+        "type": "sale",
+        "unit_price_cents": 250
+      },
+      {
+        "amount_cents": 101,
+        "at": "2026-12-03T19:40:07.541+00:00",
+        "operation_id": "S5",
+        "print_id": "P-0004",
+        "quantity": 1,
+        "sale_id": "S5",
+        "split": [
+          {
+            "cents": 16,
+            "contribution": [
+              512,
+              51
+            ],
+            "contribution_text": "512/51",
+            "studio": false,
+            "supplier": "alice"
+          },
+          {
+            "cents": 25,
+            "contribution": [
+              16,
+              1
+            ],
+            "contribution_text": "16/1",
+            "studio": false,
+            "supplier": "bob"
+          },
+          {
+            "cents": 60,
+            "contribution": [
+              1936,
+              51
+            ],
+            "contribution_text": "1936/51",
+            "studio": true,
+            "supplier": null
+          }
+        ],
+        "type": "sale",
+        "unit_price_cents": 101
+      },
+      {
+        "amount_cents": 13,
+        "at": "2026-12-03T19:40:07.554+00:00",
+        "operation_id": "S6",
+        "print_id": "P-0005",
+        "quantity": 1,
+        "sale_id": "S6",
+        "split": [
+          {
+            "cents": 2,
+            "contribution": [
+              128,
+              51
+            ],
+            "contribution_text": "128/51",
+            "studio": false,
+            "supplier": "alice"
+          },
+          {
+            "cents": 3,
+            "contribution": [
+              4,
+              1
+            ],
+            "contribution_text": "4/1",
+            "studio": false,
+            "supplier": "bob"
+          },
+          {
+            "cents": 8,
+            "contribution": [
+              484,
+              51
+            ],
+            "contribution_text": "484/51",
+            "studio": true,
+            "supplier": null
+          }
+        ],
+        "type": "sale",
+        "unit_price_cents": 13
+      },
+      {
+        "amount_cents": 77,
+        "at": "2026-12-03T19:40:07.568+00:00",
+        "operation_id": "S7",
+        "print_id": "P-0002",
+        "quantity": 1,
+        "sale_id": "S7",
+        "split": [
+          {
+            "cents": 58,
+            "contribution": [
+              48,
+              1
+            ],
+            "contribution_text": "48/1",
+            "studio": false,
+            "supplier": "bob"
+          },
+          {
+            "cents": 19,
+            "contribution": [
+              16,
+              1
+            ],
+            "contribution_text": "16/1",
+            "studio": true,
+            "supplier": null
+          }
+        ],
+        "type": "sale",
+        "unit_price_cents": 77
+      },
+      {
+        "amount_cents": 50,
+        "at": "2026-12-03T19:40:07.584+00:00",
+        "operation_id": "S8",
+        "print_id": "P-0006",
+        "quantity": 1,
+        "sale_id": "S8",
+        "split": [
+          {
+            "cents": 50,
+            "contribution": [
+              0,
+              1
+            ],
+            "contribution_text": "0/1",
+            "studio": true,
+            "supplier": null
+          }
+        ],
+        "type": "sale",
+        "unit_price_cents": 50
+      },
+      {
+        "amount_cents": 100,
+        "at": "2026-12-03T19:40:07.613+00:00",
+        "operation_id": "S9",
+        "print_id": "P-0001",
+        "quantity": 1,
+        "sale_id": "S9",
+        "split": [
+          {
+            "cents": 25,
+            "contribution": [
+              16,
+              1
+            ],
+            "contribution_text": "16/1",
+            "studio": false,
+            "supplier": "bob"
+          },
+          {
+            "cents": 75,
+            "contribution": [
+              48,
+              1
+            ],
+            "contribution_text": "48/1",
+            "studio": true,
+            "supplier": null
+          }
+        ],
+        "type": "sale",
+        "unit_price_cents": 100
+      },
+      {
+        "amount_cents": -100,
+        "at": "2026-12-03T19:40:07.630+00:00",
+        "operation_id": "R1",
+        "quantity": 1,
+        "return_id": "R1",
+        "sale_id": "S1",
+        "split": [
+          {
+            "cents": -16,
+            "contribution": [
+              512,
+              51
+            ],
+            "contribution_text": "512/51",
+            "studio": false,
+            "supplier": "alice"
+          },
+          {
+            "cents": -25,
+            "contribution": [
+              16,
+              1
+            ],
+            "contribution_text": "16/1",
+            "studio": false,
+            "supplier": "bob"
+          },
+          {
+            "cents": -59,
+            "contribution": [
+              1936,
+              51
+            ],
+            "contribution_text": "1936/51",
+            "studio": true,
+            "supplier": null
+          }
+        ],
+        "type": "return",
+        "unit_price_cents": 100
+      },
+      {
+        "amount_cents": -200,
+        "at": "2026-12-03T19:40:07.649+00:00",
+        "operation_id": "R2",
+        "quantity": 2,
+        "return_id": "R2",
+        "sale_id": "S1",
+        "split": [
+          {
+            "cents": -32,
+            "contribution": [
+              512,
+              51
+            ],
+            "contribution_text": "512/51",
+            "studio": false,
+            "supplier": "alice"
+          },
+          {
+            "cents": -50,
+            "contribution": [
+              16,
+              1
+            ],
+            "contribution_text": "16/1",
+            "studio": false,
+            "supplier": "bob"
+          },
+          {
+            "cents": -118,
+            "contribution": [
+              1936,
+              51
+            ],
+            "contribution_text": "1936/51",
+            "studio": true,
+            "supplier": null
+          }
+        ],
+        "type": "return",
+        "unit_price_cents": 100
+      }
+    ]
+  },
+  "bill_b2": {
+    "bill_id": "B-0002",
+    "exhibition": "hall-a",
+    "net_cents": -100,
+    "opened_at": "2026-12-03T19:40:07.663+00:00",
+    "operation_id": "C2",
+    "parties": [
+      {
+        "cents": -25,
+        "studio": false,
+        "supplier": "bob"
+      },
+      {
+        "cents": -75,
+        "studio": true,
+        "supplier": null
+      }
+    ],
+    "period": 2,
+    "return_cents": -100,
+    "sale_cents": 0,
+    "sealed_at": "2026-12-03T19:40:07.702+00:00",
+    "transactions": [
+      {
+        "amount_cents": -100,
+        "at": "2026-12-03T19:40:07.678+00:00",
+        "operation_id": "R4",
+        "quantity": 1,
+        "return_id": "R4",
+        "sale_id": "S9",
+        "split": [
+          {
+            "cents": -25,
+            "contribution": [
+              16,
+              1
+            ],
+            "contribution_text": "16/1",
+            "studio": false,
+            "supplier": "bob"
+          },
+          {
+            "cents": -75,
+            "contribution": [
+              48,
+              1
+            ],
+            "contribution_text": "48/1",
+            "studio": true,
+            "supplier": null
+          }
+        ],
+        "type": "return",
+        "unit_price_cents": 100
+      }
+    ]
+  },
+  "checks": {
+    "account_current_period_empty": true,
+    "account_lists_sealed_bill": true,
+    "after_license_change_only_bob_contributions_exact": true,
+    "after_license_change_only_bob_per_copy_split_exact": true,
+    "after_license_change_only_bob_studio_last": true,
+    "after_license_change_only_bob_total_amount": true,
+    "after_license_change_only_bob_total_is_per_copy_times_qty": true,
+    "after_restart_period": true,
+    "after_restart_sale_contributions_exact": true,
+    "after_restart_sale_per_copy_split_exact": true,
+    "after_restart_sale_studio_last": true,
+    "after_restart_sale_total_amount": true,
+    "after_restart_sale_total_is_per_copy_times_qty": true,
+    "bill_contains_period_transactions": true,
+    "bill_parties_net_sum": true,
+    "bill_sealed": true,
+    "bills_list_order": true,
+    "bob_masked_fully_in_hall_b": true,
+    "burn_left_confirmed": true,
+    "burn_right_confirmed": true,
+    "canvas_reset_does_not_touch_ledger": true,
+    "canvas_reset_keeps_sales_query": true,
+    "carol_has_contribution_in_hall_c": true,
+    "composite_clipped_contributions_exact": true,
+    "composite_clipped_per_copy_split_exact": true,
+    "composite_clipped_studio_last": true,
+    "composite_clipped_total_amount": true,
+    "composite_clipped_total_is_per_copy_times_qty": true,
+    "composite_ids": true,
+    "composite_overlap_contributions_exact": true,
+    "composite_overlap_per_copy_split_exact": true,
+    "composite_overlap_studio_last": true,
+    "composite_overlap_total_amount": true,
+    "composite_overlap_total_is_per_copy_times_qty": true,
+    "composite_two_placements_contributions_exact": true,
+    "composite_two_placements_per_copy_split_exact": true,
+    "composite_two_placements_studio_last": true,
+    "composite_two_placements_total_amount": true,
+    "composite_two_placements_total_is_per_copy_times_qty": true,
+    "concurrent_all_sales_recorded": true,
+    "concurrent_bill_B-0001_net_matches": true,
+    "concurrent_bill_B-0002_net_matches": true,
+    "concurrent_each_transaction_in_exactly_one_period": true,
+    "concurrent_no_errors": true,
+    "concurrent_periods_contiguous": true,
+    "concurrent_sale_amounts": true,
+    "concurrent_same_op_same_result": true,
+    "concurrent_same_op_single_transaction": true,
+    "current_period_can_go_negative": true,
+    "fully_covered_alice_zero_contributions_exact": true,
+    "fully_covered_alice_zero_per_copy_split_exact": true,
+    "fully_covered_alice_zero_studio_last": true,
+    "fully_covered_alice_zero_total_amount": true,
+    "fully_covered_alice_zero_total_is_per_copy_times_qty": true,
+    "hall_a_p1_contributions_exact": true,
+    "hall_a_p1_per_copy_split_exact": true,
+    "hall_a_p1_studio_last": true,
+    "hall_a_p1_total_amount": true,
+    "hall_a_p1_total_is_per_copy_times_qty": true,
+    "hall_b_p1_contributions_exact": true,
+    "hall_b_p1_per_copy_split_exact": true,
+    "hall_b_p1_studio_last": true,
+    "hall_b_p1_total_amount": true,
+    "hall_b_p1_total_is_per_copy_times_qty": true,
+    "hall_c_p1_carol_allowed_contributions_exact": true,
+    "hall_c_p1_carol_allowed_per_copy_split_exact": true,
+    "hall_c_p1_carol_allowed_studio_last": true,
+    "hall_c_p1_carol_allowed_total_amount": true,
+    "hall_c_p1_carol_allowed_total_is_per_copy_times_qty": true,
+    "license_change_does_not_touch_old_sale": true,
+    "license_unset_empty": true,
+    "new_sale_uses_new_license": true,
+    "operation_lookup_after_settle": true,
+    "over_return_rejected": true,
+    "print_download_unchanged": true,
+    "print_ids": true,
+    "restart_bill_query": true,
+    "restart_ledger_file_persisted": true,
+    "restart_operation_replay": true,
+    "restart_sale_query": true,
+    "return_goes_to_current_period": true,
+    "return_idempotent": true,
+    "return_into_current_period_after_bill_sealed": true,
+    "return_of_settled_sale_ok": true,
+    "return_remaining": true,
+    "return_remaining_zero": true,
+    "return_reverses_per_copy_split": true,
+    "right_block_alice_fully_covered": true,
+    "right_block_studio_still_gets_edge": true,
+    "sale_view_remaining_after_return": true,
+    "same_op_across_kinds_rejected": true,
+    "same_op_different_body_rejected": true,
+    "same_op_same_body_replays_original": true,
+    "sealed_bill_unchanged": true,
+    "second_bill": true,
+    "settle_idempotent": true,
+    "settle_replay_does_not_open_extra_period": true,
+    "settle_same_op_as_sale_rejected": true,
+    "transparent_print_all_to_studio": true,
+    "two_placements_sum": true
+  },
+  "console": [
+    "[demo] 服务子进程 1 已启动: http://127.0.0.1:48783（state=demo_sales_run/backend）",
+    "[1] 画布 16×8/block=8；左块四层、右块三层；烧录两块并登记 P-0001 / P-0002",
+    "  断言 burn_left_confirmed: PASS",
+    "  断言 burn_right_confirmed: PASS",
+    "  断言 print_ids: PASS — P-0001,P-0002",
+    "  断言 composite_ids: PASS",
+    "[2] 许可：hall-a=[alice,bob]；hall-b=[alice]；hall-c=[alice,bob,carol]；hall-d 未设置",
+    "  断言 license_unset_empty: PASS",
+    "[3] 销售登记：同一印样在不同展览 / 不同许可下分账不同；贡献用独立实现核对",
+    "  断言 hall_a_p1_contributions_exact: PASS — 贡献 {'alice': '512/51', 'bob': '16', None: '1936/51'} vs 独立计算 {None: '1936/51', 'alice': '512/51', 'bob': '16'}",
+    "  断言 hall_a_p1_per_copy_split_exact: PASS — 单份 {'alice': 16, 'bob': 25, None: 59} vs 独立计算 {'alice': 16, 'bob': 25, None: 59}",
+    "  断言 hall_a_p1_total_is_per_copy_times_qty: PASS — 总 {'alice': 48, 'bob': 75, None: 177} = 单份 × 3",
+    "  断言 hall_a_p1_total_amount: PASS — 300 = 3×100",
+    "  断言 hall_a_p1_studio_last: PASS — 参与方顺序：供稿编号字典序，画室殿后",
+    "  断言 hall_b_p1_contributions_exact: PASS — 贡献 {'alice': '1536/85', None: '3904/85'} vs 独立计算 {None: '3904/85', 'alice': '1536/85'}",
+    "  断言 hall_b_p1_per_copy_split_exact: PASS — 单份 {'alice': 10, None: 27} vs 独立计算 {'alice': 10, None: 27}",
+    "  断言 hall_b_p1_total_is_per_copy_times_qty: PASS — 总 {'alice': 10, None: 27} = 单份 × 1",
+    "  断言 hall_b_p1_total_amount: PASS — 37 = 1×37",
+    "  断言 hall_b_p1_studio_last: PASS — 参与方顺序：供稿编号字典序，画室殿后",
+    "  断言 hall_c_p1_carol_allowed_contributions_exact: PASS — 贡献 {'alice': '114176/13005', 'bob': '3568/255', 'carol': '2048/255', None: '431728/13005'} vs 独立计算 {None: '431728/13005', 'carol': '2048/255', 'alice': '114176/13005', 'bob': '3568/255'}",
+    "  断言 hall_c_p1_carol_allowed_per_copy_split_exact: PASS — 单份 {'alice': 14, 'bob': 22, 'carol': 12, None: 51} vs 独立计算 {'alice': 14, 'bob': 22, 'carol': 12, None: 51}",
+    "  断言 hall_c_p1_carol_allowed_total_is_per_copy_times_qty: PASS — 总 {'alice': 28, 'bob': 44, 'carol': 24, None: 102} = 单份 × 2",
+    "  断言 hall_c_p1_carol_allowed_total_amount: PASS — 198 = 2×99",
+    "  断言 hall_c_p1_carol_allowed_studio_last: PASS — 参与方顺序：供稿编号字典序，画室殿后",
+    "  断言 bob_masked_fully_in_hall_b: PASS — 未获许可的 bob / carol 没有贡献",
+    "  断言 carol_has_contribution_in_hall_c: PASS — 获准的 carol 蓝在上半块有贡献",
+    "  断言 composite_two_placements_contributions_exact: PASS — 贡献 {'alice': '1024/51', 'bob': '32', None: '3872/51'} vs 独立计算 {None: '3872/51', 'alice': '1024/51', 'bob': '32'}",
+    "  断言 composite_two_placements_per_copy_split_exact: PASS — 单份 {'alice': 39, 'bob': 63, None: 148} vs 独立计算 {'alice': 39, 'bob': 63, None: 148}",
+    "  断言 composite_two_placements_total_is_per_copy_times_qty: PASS — 总 {'alice': 78, 'bob': 126, None: 296} = 单份 × 2",
+    "  断言 composite_two_placements_total_amount: PASS — 500 = 2×250",
+    "  断言 composite_two_placements_studio_last: PASS — 参与方顺序：供稿编号字典序，画室殿后",
+    "  断言 two_placements_sum: PASS — 同一印样两次摆放分别参与（不重叠摆放时恰为两倍）",
+    "  断言 composite_overlap_contributions_exact: PASS — 贡献 {'alice': '512/51', 'bob': '16', None: '1936/51'} vs 独立计算 {None: '1936/51', 'alice': '512/51', 'bob': '16'}",
+    "  断言 composite_overlap_per_copy_split_exact: PASS — 单份 {'alice': 16, 'bob': 25, None: 60} vs 独立计算 {'alice': 16, 'bob': 25, None: 60}",
+    "  断言 composite_overlap_total_is_per_copy_times_qty: PASS — 总 {'alice': 16, 'bob': 25, None: 60} = 单份 × 1",
+    "  断言 composite_overlap_total_amount: PASS — 101 = 1×101",
+    "  断言 composite_overlap_studio_last: PASS — 参与方顺序：供稿编号字典序，画室殿后",
+    "  断言 composite_clipped_contributions_exact: PASS — 贡献 {'alice': '128/51', 'bob': '4', None: '484/51'} vs 独立计算 {None: '484/51', 'alice': '128/51', 'bob': '4'}",
+    "  断言 composite_clipped_per_copy_split_exact: PASS — 单份 {'alice': 2, 'bob': 3, None: 8} vs 独立计算 {'alice': 2, 'bob': 3, None: 8}",
+    "  断言 composite_clipped_total_is_per_copy_times_qty: PASS — 总 {'alice': 2, 'bob': 3, None: 8} = 单份 × 1",
+    "  断言 composite_clipped_total_amount: PASS — 13 = 1×13",
+    "  断言 composite_clipped_studio_last: PASS — 参与方顺序：供稿编号字典序，画室殿后",
+    "  断言 fully_covered_alice_zero_contributions_exact: PASS — 贡献 {'bob': '48', None: '16'} vs 独立计算 {'bob': '48', None: '16'}",
+    "  断言 fully_covered_alice_zero_per_copy_split_exact: PASS — 单份 {'bob': 58, None: 19} vs 独立计算 {'bob': 58, None: 19}",
+    "  断言 fully_covered_alice_zero_total_is_per_copy_times_qty: PASS — 总 {'bob': 58, None: 19} = 单份 × 1",
+    "  断言 fully_covered_alice_zero_total_amount: PASS — 77 = 1×77",
+    "  断言 fully_covered_alice_zero_studio_last: PASS — 参与方顺序：供稿编号字典序，画室殿后",
+    "  断言 right_block_alice_fully_covered: PASS — 右块 alice 被不透明 bob 完全遮住 → 无贡献",
+    "  断言 right_block_studio_still_gets_edge: PASS — 右块右侧露出画室底，画室仍有贡献",
+    "  断言 transparent_print_all_to_studio: PASS — 全透明印样：实收全部归画室，贡献记为 0",
+    "[4] 改许可只看之后：hall-a 改为 [bob]，已登记销售的许可与分账原样保留",
+    "  断言 license_change_does_not_touch_old_sale: PASS — S1 的许可快照与单份分账不变",
+    "  断言 after_license_change_only_bob_contributions_exact: PASS — 贡献 {'bob': '16', None: '48'} vs 独立计算 {None: '48', 'bob': '16'}",
+    "  断言 after_license_change_only_bob_per_copy_split_exact: PASS — 单份 {'bob': 25, None: 75} vs 独立计算 {'bob': 25, None: 75}",
+    "  断言 after_license_change_only_bob_total_is_per_copy_times_qty: PASS — 总 {'bob': 25, None: 75} = 单份 × 1",
+    "  断言 after_license_change_only_bob_total_amount: PASS — 100 = 1×100",
+    "  断言 after_license_change_only_bob_studio_last: PASS — 参与方顺序：供稿编号字典序，画室殿后",
+    "  断言 new_sale_uses_new_license: PASS — 新销售只含 bob 的贡献（alice → 0）",
+    "  断言 same_op_same_body_replays_original: PASS — 同号同请求返回原操作结果（原许可快照、原分账）",
+    "  断言 same_op_different_body_rejected: PASS — 同号不同请求 → 409: b'{\"error\": \"\\xe5\\xb1\\x95\\xe8\\xa7\\x88 hall-a \\xe5\\x86\\x85\\xe6\\x93\\x8d\\xe4\\xbd\\x9c\\xe5\\x8f\\xb7 S1 \\xe5\\xb7\\xb2\\xe7\\x94\\xa8\\xe4\\xba\\x8e\\xe5\\x8f\\xa6\\xe4\\xb8\\x80\\xe4\\xb8\\xaa\\xe8\\xaf\\xb7\\xe6\\xb1\\x82\\xef\\xbc\\x88kind=sale\\xef\\xbc\\x89\", \"status\": 409}'",
+    "  断言 same_op_across_kinds_rejected: PASS — 同号用于退印（kind 不同）→ 409",
+    "[5] 退印：按原销售单份分账冲销、累计不得超过售出份数",
+    "  断言 return_reverses_per_copy_split: PASS — 冲销 {'alice': -16, 'bob': -25, None: -59} = -(单份 {'alice': 16, 'bob': 25, None: 59})",
+    "  断言 return_remaining: PASS",
+    "  断言 sale_view_remaining_after_return: PASS — 按编号可核对单份分账与剩余可退份数",
+    "  断言 return_idempotent: PASS — 退印重送返回原结果，不重复冲销",
+    "  断言 return_remaining_zero: PASS",
+    "  断言 over_return_rejected: PASS — 超退 → 409: b'{\"error\": \"\\xe9\\x80\\x80\\xe5\\x8d\\xb0\\xe4\\xbb\\xbd\\xe6\\x95\\xb0 1 \\xe8\\xb6\\x85\\xe8\\xbf\\x87\\xe5\\x8f\\xaf\\xe9\\x80\\x80\\xe4\\xbb\\xbd\\xe6\\x95\\xb0 0\\xef\\xbc\\x88\\xe9\\x94\\x80\\xe5\\x94\\xae S1 \\xe5\\x85\\xb1 3 \\xe4\\xbb\\xbd\\xef\\xbc\\x8c\\xe5\\xb7\\xb2\\xe9\\x80\\x80 3\\xef\\xbc\\x89\", \"status\": 409}'",
+    "[6] 结账封存本期 → 已结账销售的退印计入新一期（允许负净额），原账单不变",
+    "  断言 bill_sealed: PASS",
+    "  断言 bill_contains_period_transactions: PASS — 账单交易: ['S1', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9', 'R1', 'R2']",
+    "  断言 bill_parties_net_sum: PASS — 各方净额合计 841 = 销售 1141 + 退印 -300",
+    "  断言 account_current_period_empty: PASS — 结账后开启下一期，本期无交易",
+    "  断言 account_lists_sealed_bill: PASS",
+    "  断言 return_of_settled_sale_ok: PASS — 已结账销售仍可按剩余份数退印",
+    "  断言 return_into_current_period_after_bill_sealed: PASS — S1 已全退（3/3）→ 409（累计不可超卖）",
+    "  断言 return_goes_to_current_period: PASS — 本期交易: ['R4']",
+    "  断言 current_period_can_go_negative: PASS — 仅退印的一期出现负净额: [{'supplier': 'bob', 'studio': False, 'cents': -25}, {'supplier': None, 'studio': True, 'cents': -75}]",
+    "  断言 sealed_bill_unchanged: PASS — 后续退印/结账不改变原账单金额与交易",
+    "  断言 settle_idempotent: PASS — 同号重送结账返回原账单（不会重复封存）",
+    "  断言 settle_replay_does_not_open_extra_period: PASS — 仍为第 2 期",
+    "  断言 settle_same_op_as_sale_rejected: PASS — 用已登记销售的操作号结账 → 409（同号不同操作类型）",
+    "  断言 second_bill: PASS — 第二张账单封存第 2 期",
+    "  断言 bills_list_order: PASS",
+    "  断言 operation_lookup_after_settle: PASS — 按操作号可取当时结果（已结账、许可已变之后仍原样）",
+    "[7] 并发：hall-e 上并发销售 + 许可更新 + 退印 + 结账，交易恰好各归一期",
+    "  断言 concurrent_no_errors: PASS — 错误: []",
+    "  断言 concurrent_all_sales_recorded: PASS — 成功销售 ['CS0', 'CS1', 'CS10', 'CS11', 'CS2', 'CS3', 'CS4', 'CS5', 'CS6', 'CS7', 'CS8', 'CS9']",
+    "  断言 concurrent_each_transaction_in_exactly_one_period: PASS — 交易数 12，唯一操作号 12",
+    "  断言 concurrent_sale_amounts: PASS — 全部交易金额 = 全部销售总额",
+    "  断言 concurrent_bill_B-0001_net_matches: PASS — B-0001 各方合计 = 净额",
+    "  断言 concurrent_bill_B-0002_net_matches: PASS — B-0002 各方合计 = 净额",
+    "  断言 concurrent_periods_contiguous: PASS — 账单期号连续且本期顺延",
+    "  断言 concurrent_same_op_same_result: PASS — 同号并发重送返回同一份原结果",
+    "  断言 concurrent_same_op_single_transaction: PASS — CDUP 只出现一次（当前期交易 ['CS10', 'CDUP']）",
+    "[8] 杀掉服务进程换全新进程：原编号分账 / 账单 / 剩余份数照常可查并继续记账",
+    "[demo] 服务子进程 2 已启动: http://127.0.0.1:44587",
+    "  断言 restart_sale_query: PASS — 重启后按编号核对原销售（含已退份数）",
+    "  断言 restart_bill_query: PASS — 重启后账单金额与内容不变",
+    "  断言 restart_operation_replay: PASS — 重启后同号同请求仍返回原操作结果",
+    "  断言 restart_ledger_file_persisted: PASS — 账本文件跨进程原样保留（销售查询不写盘）",
+    "  断言 after_restart_sale_contributions_exact: PASS — 贡献 {'bob': '48', None: '16'} vs 独立计算 {'bob': '48', None: '16'}",
+    "  断言 after_restart_sale_per_copy_split_exact: PASS — 单份 {'bob': 15, None: 5} vs 独立计算 {'bob': 15, None: 5}",
+    "  断言 after_restart_sale_total_is_per_copy_times_qty: PASS — 总 {'bob': 15, None: 5} = 单份 × 1",
+    "  断言 after_restart_sale_total_amount: PASS — 20 = 1×20",
+    "  断言 after_restart_sale_studio_last: PASS — 参与方顺序：供稿编号字典序，画室殿后",
+    "  断言 after_restart_period: PASS — 重启后继续记入第 3 期",
+    "[9] 重置画布：账目、账单、销售查询不变；印样 PNG 照常下载",
+    "  断言 canvas_reset_does_not_touch_ledger: PASS — sales.json 字节不变",
+    "  断言 canvas_reset_keeps_sales_query: PASS — 画布重置后原销售查询不变",
+    "  断言 print_download_unchanged: PASS — 原有印样下载（按展览许可过滤）行为不变"
+  ],
+  "details": {
+    "account_current_period_empty": "结账后开启下一期，本期无交易",
+    "account_lists_sealed_bill": "",
+    "after_license_change_only_bob_contributions_exact": "贡献 {'bob': '16', None: '48'} vs 独立计算 {None: '48', 'bob': '16'}",
+    "after_license_change_only_bob_per_copy_split_exact": "单份 {'bob': 25, None: 75} vs 独立计算 {'bob': 25, None: 75}",
+    "after_license_change_only_bob_studio_last": "参与方顺序：供稿编号字典序，画室殿后",
+    "after_license_change_only_bob_total_amount": "100 = 1×100",
+    "after_license_change_only_bob_total_is_per_copy_times_qty": "总 {'bob': 25, None: 75} = 单份 × 1",
+    "after_restart_period": "重启后继续记入第 3 期",
+    "after_restart_sale_contributions_exact": "贡献 {'bob': '48', None: '16'} vs 独立计算 {'bob': '48', None: '16'}",
+    "after_restart_sale_per_copy_split_exact": "单份 {'bob': 15, None: 5} vs 独立计算 {'bob': 15, None: 5}",
+    "after_restart_sale_studio_last": "参与方顺序：供稿编号字典序，画室殿后",
+    "after_restart_sale_total_amount": "20 = 1×20",
+    "after_restart_sale_total_is_per_copy_times_qty": "总 {'bob': 15, None: 5} = 单份 × 1",
+    "bill_contains_period_transactions": "账单交易: ['S1', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9', 'R1', 'R2']",
+    "bill_parties_net_sum": "各方净额合计 841 = 销售 1141 + 退印 -300",
+    "bill_sealed": "",
+    "bills_list_order": "",
+    "bob_masked_fully_in_hall_b": "未获许可的 bob / carol 没有贡献",
+    "burn_left_confirmed": "",
+    "burn_right_confirmed": "",
+    "canvas_reset_does_not_touch_ledger": "sales.json 字节不变",
+    "canvas_reset_keeps_sales_query": "画布重置后原销售查询不变",
+    "carol_has_contribution_in_hall_c": "获准的 carol 蓝在上半块有贡献",
+    "composite_clipped_contributions_exact": "贡献 {'alice': '128/51', 'bob': '4', None: '484/51'} vs 独立计算 {None: '484/51', 'alice': '128/51', 'bob': '4'}",
+    "composite_clipped_per_copy_split_exact": "单份 {'alice': 2, 'bob': 3, None: 8} vs 独立计算 {'alice': 2, 'bob': 3, None: 8}",
+    "composite_clipped_studio_last": "参与方顺序：供稿编号字典序，画室殿后",
+    "composite_clipped_total_amount": "13 = 1×13",
+    "composite_clipped_total_is_per_copy_times_qty": "总 {'alice': 2, 'bob': 3, None: 8} = 单份 × 1",
+    "composite_ids": "",
+    "composite_overlap_contributions_exact": "贡献 {'alice': '512/51', 'bob': '16', None: '1936/51'} vs 独立计算 {None: '1936/51', 'alice': '512/51', 'bob': '16'}",
+    "composite_overlap_per_copy_split_exact": "单份 {'alice': 16, 'bob': 25, None: 60} vs 独立计算 {'alice': 16, 'bob': 25, None: 60}",
+    "composite_overlap_studio_last": "参与方顺序：供稿编号字典序，画室殿后",
+    "composite_overlap_total_amount": "101 = 1×101",
+    "composite_overlap_total_is_per_copy_times_qty": "总 {'alice': 16, 'bob': 25, None: 60} = 单份 × 1",
+    "composite_two_placements_contributions_exact": "贡献 {'alice': '1024/51', 'bob': '32', None: '3872/51'} vs 独立计算 {None: '3872/51', 'alice': '1024/51', 'bob': '32'}",
+    "composite_two_placements_per_copy_split_exact": "单份 {'alice': 39, 'bob': 63, None: 148} vs 独立计算 {'alice': 39, 'bob': 63, None: 148}",
+    "composite_two_placements_studio_last": "参与方顺序：供稿编号字典序，画室殿后",
+    "composite_two_placements_total_amount": "500 = 2×250",
+    "composite_two_placements_total_is_per_copy_times_qty": "总 {'alice': 78, 'bob': 126, None: 296} = 单份 × 2",
+    "concurrent_all_sales_recorded": "成功销售 ['CS0', 'CS1', 'CS10', 'CS11', 'CS2', 'CS3', 'CS4', 'CS5', 'CS6', 'CS7', 'CS8', 'CS9']",
+    "concurrent_bill_B-0001_net_matches": "B-0001 各方合计 = 净额",
+    "concurrent_bill_B-0002_net_matches": "B-0002 各方合计 = 净额",
+    "concurrent_each_transaction_in_exactly_one_period": "交易数 12，唯一操作号 12",
+    "concurrent_no_errors": "错误: []",
+    "concurrent_periods_contiguous": "账单期号连续且本期顺延",
+    "concurrent_sale_amounts": "全部交易金额 = 全部销售总额",
+    "concurrent_same_op_same_result": "同号并发重送返回同一份原结果",
+    "concurrent_same_op_single_transaction": "CDUP 只出现一次（当前期交易 ['CS10', 'CDUP']）",
+    "current_period_can_go_negative": "仅退印的一期出现负净额: [{'supplier': 'bob', 'studio': False, 'cents': -25}, {'supplier': None, 'studio': True, 'cents': -75}]",
+    "fully_covered_alice_zero_contributions_exact": "贡献 {'bob': '48', None: '16'} vs 独立计算 {'bob': '48', None: '16'}",
+    "fully_covered_alice_zero_per_copy_split_exact": "单份 {'bob': 58, None: 19} vs 独立计算 {'bob': 58, None: 19}",
+    "fully_covered_alice_zero_studio_last": "参与方顺序：供稿编号字典序，画室殿后",
+    "fully_covered_alice_zero_total_amount": "77 = 1×77",
+    "fully_covered_alice_zero_total_is_per_copy_times_qty": "总 {'bob': 58, None: 19} = 单份 × 1",
+    "hall_a_p1_contributions_exact": "贡献 {'alice': '512/51', 'bob': '16', None: '1936/51'} vs 独立计算 {None: '1936/51', 'alice': '512/51', 'bob': '16'}",
+    "hall_a_p1_per_copy_split_exact": "单份 {'alice': 16, 'bob': 25, None: 59} vs 独立计算 {'alice': 16, 'bob': 25, None: 59}",
+    "hall_a_p1_studio_last": "参与方顺序：供稿编号字典序，画室殿后",
+    "hall_a_p1_total_amount": "300 = 3×100",
+    "hall_a_p1_total_is_per_copy_times_qty": "总 {'alice': 48, 'bob': 75, None: 177} = 单份 × 3",
+    "hall_b_p1_contributions_exact": "贡献 {'alice': '1536/85', None: '3904/85'} vs 独立计算 {None: '3904/85', 'alice': '1536/85'}",
+    "hall_b_p1_per_copy_split_exact": "单份 {'alice': 10, None: 27} vs 独立计算 {'alice': 10, None: 27}",
+    "hall_b_p1_studio_last": "参与方顺序：供稿编号字典序，画室殿后",
+    "hall_b_p1_total_amount": "37 = 1×37",
+    "hall_b_p1_total_is_per_copy_times_qty": "总 {'alice': 10, None: 27} = 单份 × 1",
+    "hall_c_p1_carol_allowed_contributions_exact": "贡献 {'alice': '114176/13005', 'bob': '3568/255', 'carol': '2048/255', None: '431728/13005'} vs 独立计算 {None: '431728/13005', 'carol': '2048/255', 'alice': '114176/13005', 'bob': '3568/255'}",
+    "hall_c_p1_carol_allowed_per_copy_split_exact": "单份 {'alice': 14, 'bob': 22, 'carol': 12, None: 51} vs 独立计算 {'alice': 14, 'bob': 22, 'carol': 12, None: 51}",
+    "hall_c_p1_carol_allowed_studio_last": "参与方顺序：供稿编号字典序，画室殿后",
+    "hall_c_p1_carol_allowed_total_amount": "198 = 2×99",
+    "hall_c_p1_carol_allowed_total_is_per_copy_times_qty": "总 {'alice': 28, 'bob': 44, 'carol': 24, None: 102} = 单份 × 2",
+    "license_change_does_not_touch_old_sale": "S1 的许可快照与单份分账不变",
+    "license_unset_empty": "",
+    "new_sale_uses_new_license": "新销售只含 bob 的贡献（alice → 0）",
+    "operation_lookup_after_settle": "按操作号可取当时结果（已结账、许可已变之后仍原样）",
+    "over_return_rejected": "超退 → 409: b'{\"error\": \"\\xe9\\x80\\x80\\xe5\\x8d\\xb0\\xe4\\xbb\\xbd\\xe6\\x95\\xb0 1 \\xe8\\xb6\\x85\\xe8\\xbf\\x87\\xe5\\x8f\\xaf\\xe9\\x80\\x80\\xe4\\xbb\\xbd\\xe6\\x95\\xb0 0\\xef\\xbc\\x88\\xe9\\x94\\x80\\xe5\\x94\\xae S1 \\xe5\\x85\\xb1 3 \\xe4\\xbb\\xbd\\xef\\xbc\\x8c\\xe5\\xb7\\xb2\\xe9\\x80\\x80 3\\xef\\xbc\\x89\", \"status\": 409}'",
+    "print_download_unchanged": "原有印样下载（按展览许可过滤）行为不变",
+    "print_ids": "P-0001,P-0002",
+    "restart_bill_query": "重启后账单金额与内容不变",
+    "restart_ledger_file_persisted": "账本文件跨进程原样保留（销售查询不写盘）",
+    "restart_operation_replay": "重启后同号同请求仍返回原操作结果",
+    "restart_sale_query": "重启后按编号核对原销售（含已退份数）",
+    "return_goes_to_current_period": "本期交易: ['R4']",
+    "return_idempotent": "退印重送返回原结果，不重复冲销",
+    "return_into_current_period_after_bill_sealed": "S1 已全退（3/3）→ 409（累计不可超卖）",
+    "return_of_settled_sale_ok": "已结账销售仍可按剩余份数退印",
+    "return_remaining": "",
+    "return_remaining_zero": "",
+    "return_reverses_per_copy_split": "冲销 {'alice': -16, 'bob': -25, None: -59} = -(单份 {'alice': 16, 'bob': 25, None: 59})",
+    "right_block_alice_fully_covered": "右块 alice 被不透明 bob 完全遮住 → 无贡献",
+    "right_block_studio_still_gets_edge": "右块右侧露出画室底，画室仍有贡献",
+    "sale_view_remaining_after_return": "按编号可核对单份分账与剩余可退份数",
+    "same_op_across_kinds_rejected": "同号用于退印（kind 不同）→ 409",
+    "same_op_different_body_rejected": "同号不同请求 → 409: b'{\"error\": \"\\xe5\\xb1\\x95\\xe8\\xa7\\x88 hall-a \\xe5\\x86\\x85\\xe6\\x93\\x8d\\xe4\\xbd\\x9c\\xe5\\x8f\\xb7 S1 \\xe5\\xb7\\xb2\\xe7\\x94\\xa8\\xe4\\xba\\x8e\\xe5\\x8f\\xa6\\xe4\\xb8\\x80\\xe4\\xb8\\xaa\\xe8\\xaf\\xb7\\xe6\\xb1\\x82\\xef\\xbc\\x88kind=sale\\xef\\xbc\\x89\", \"status\": 409}'",
+    "same_op_same_body_replays_original": "同号同请求返回原操作结果（原许可快照、原分账）",
+    "sealed_bill_unchanged": "后续退印/结账不改变原账单金额与交易",
+    "second_bill": "第二张账单封存第 2 期",
+    "settle_idempotent": "同号重送结账返回原账单（不会重复封存）",
+    "settle_replay_does_not_open_extra_period": "仍为第 2 期",
+    "settle_same_op_as_sale_rejected": "用已登记销售的操作号结账 → 409（同号不同操作类型）",
+    "transparent_print_all_to_studio": "全透明印样：实收全部归画室，贡献记为 0",
+    "two_placements_sum": "同一印样两次摆放分别参与（不重叠摆放时恰为两倍）"
+  },
+  "prints": [
+    "P-0001",
+    "P-0002",
+    "P-0003",
+    "P-0004",
+    "P-0005",
+    "P-0006"
+  ],
+  "root": "demo_sales_run",
+  "sale_s1": {
+    "contributions": [
+      {
+        "contribution": [
+          512,
+          51
+        ],
+        "contribution_text": "512/51",
+        "studio": false,
+        "supplier": "alice"
+      },
+      {
+        "contribution": [
+          16,
+          1
+        ],
+        "contribution_text": "16/1",
+        "studio": false,
+        "supplier": "bob"
+      },
+      {
+        "contribution": [
+          1936,
+          51
+        ],
+        "contribution_text": "1936/51",
+        "studio": true,
+        "supplier": null
+      }
+    ],
+    "created_at": "2026-12-03T19:40:07.466+00:00",
+    "exhibition": "hall-a",
+    "license_suppliers": [
+      "alice",
+      "bob"
+    ],
+    "per_copy_split": [
+      {
+        "cents": 16,
+        "contribution": [
+          512,
+          51
+        ],
+        "contribution_text": "512/51",
+        "studio": false,
+        "supplier": "alice"
+      },
+      {
+        "cents": 25,
+        "contribution": [
+          16,
+          1
+        ],
+        "contribution_text": "16/1",
+        "studio": false,
+        "supplier": "bob"
+      },
+      {
+        "cents": 59,
+        "contribution": [
+          1936,
+          51
+        ],
+        "contribution_text": "1936/51",
+        "studio": true,
+        "supplier": null
+      }
+    ],
+    "period": 1,
+    "print_id": "P-0001",
+    "quantity": 3,
+    "remaining_returnable": 3,
+    "returned_quantity": 0,
+    "sale_id": "S1",
+    "total_cents": 300,
+    "total_split": [
+      {
+        "cents": 48,
+        "contribution": [
+          512,
+          51
+        ],
+        "contribution_text": "512/51",
+        "studio": false,
+        "supplier": "alice"
+      },
+      {
+        "cents": 75,
+        "contribution": [
+          16,
+          1
+        ],
+        "contribution_text": "16/1",
+        "studio": false,
+        "supplier": "bob"
+      },
+      {
+        "cents": 177,
+        "contribution": [
+          1936,
+          51
+        ],
+        "contribution_text": "1936/51",
+        "studio": true,
+        "supplier": null
+      }
+    ],
+    "unit_price_cents": 100
+  }
+}
