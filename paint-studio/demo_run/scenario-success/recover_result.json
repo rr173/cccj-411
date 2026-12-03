@@ -1,0 +1,90 @@
+{
+  "artifacts": [
+    "01_red_left.png",
+    "01_red_right.png",
+    "02_pending_candidate_red.png",
+    "02_pending_left_confirmed_base.png",
+    "02_pending_left_live.png",
+    "02_right_unaffected_red.png",
+    "03_restart_query_confirmed_base.png",
+    "04_success_left_base_red.png",
+    "04_success_left_live_redbase_blue.png",
+    "05_success_right_red.png",
+    "06_success_right_red_hidden.png",
+    "07_success_canvas_final.png"
+  ],
+  "burn_id": "burn-success",
+  "checks": {
+    "left_base_is_burn": true,
+    "left_blue_pixel_blueish": [
+      true,
+      [
+        118,
+        157,
+        242,
+        255
+      ]
+    ],
+    "left_blue_still_live_after_hiding_red": true,
+    "left_live_only_blue": [
+      true,
+      [
+        "blue"
+      ]
+    ],
+    "left_not_pending": true,
+    "red_frozen_only_on_left": true,
+    "right_hidden_pixel_is_white_matte": [
+      true,
+      [
+        255,
+        255,
+        255,
+        255
+      ]
+    ],
+    "right_red_hide_works": true,
+    "right_still_has_red_live": true
+  },
+  "console": [
+    "[recover:success] 新进程启动：加载后端状态与烧录台独立磁盘",
+    "[recover:success] 磁盘上恢复出的待定烧录: ['burn-success']；烧录台记录数=1",
+    "[recover:success] 重启后、对账前查询左块：burn_pending=True，显示上次已确认图像的底烧录=None（待定标记仍在）",
+    "[recover:success] 对账结果: outcome=confirmed_from_station",
+    "[recover:success] 补出不可撤销回执: record_id=REC-000001-cb52efca receipt=burn-success digest=12307cc2bece786d…",
+    "[recover:success] 左块：红已随烧录冻结进底图（frozen={'red': 'burn-success'}），活层只剩蓝 ['blue']",
+    "[recover:success] 右块（未烧）活层=['red']，红不受左块烧录影响",
+    "[recover:success] 在右块隐藏红后，右块原红像素 (10,3) 导出为白底色 (255, 255, 255, 255)",
+    "[recover:success] 左块蓝像素 (1,4) 白哑光导出 (118, 157, 242, 255)（蓝仍叠在烧录红底之上）",
+    "[recover:success] 断言 left_not_pending: PASS",
+    "[recover:success] 断言 left_base_is_burn: PASS",
+    "[recover:success] 断言 red_frozen_only_on_left: PASS",
+    "[recover:success] 断言 left_live_only_blue: PASS",
+    "[recover:success] 断言 right_still_has_red_live: PASS",
+    "[recover:success] 断言 right_red_hide_works: PASS",
+    "[recover:success] 断言 right_hidden_pixel_is_white_matte: PASS",
+    "[recover:success] 断言 left_blue_still_live_after_hiding_red: PASS",
+    "[recover:success] 断言 left_blue_pixel_blueish: PASS"
+  ],
+  "error": null,
+  "final_burn_status": "confirmed",
+  "phase": "recover",
+  "receipt": {
+    "block_key": "0,0",
+    "burn_id": "burn-success",
+    "committed_at": "2026-12-03T05:01:24.051+00:00",
+    "device": "simulated-no-hardware",
+    "image_digest": "12307cc2bece786d0a1e962273d394a68807e83b97f97598c9785cad756a0cf8",
+    "included": [
+      "red"
+    ],
+    "record_id": "REC-000001-cb52efca",
+    "station_seq": 1
+  },
+  "recovery_outcome": "confirmed_from_station",
+  "scenario": "success",
+  "z_order": [
+    "red",
+    "blue"
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "burn_id": "burn-success",
+  "note": "两种情形使用同一条丢包脚本：第一次烧录回包一律丢弃",
+  "packet_loss": "drop_first_response",
+  "scenario": "success",
+  "station_device": "commit_record"
+}

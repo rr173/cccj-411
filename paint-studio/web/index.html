@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>数字画室 · 颜料模拟后端（PaintLab）</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header>
+    <h1>数字画室 · 桌面颜料模拟 <span class="tag">预乘有理数 source-over</span></h1>
+    <p class="sub">整数矩形 / 整数色与不透明度 → 有理数精确合成 → 导出时四舍五入；烧录按块冻结，丢包可重启对账。</p>
+  </header>
+
+  <main>
+    <section class="panel controls">
+      <h2>演示操作（示例：半透明红跨两块，只烧左块，中途加蓝）</h2>
+      <div class="btn-grid">
+        <button id="btn-init">① 初始化 16×8 / 块 8</button>
+        <button id="btn-red">② 加跨块半透明红 α=128</button>
+        <button id="btn-blue">③ 左块追加半透明蓝 α=160</button>
+        <button id="btn-burn-ok">④ 烧录左块（回执直达）</button>
+        <button id="btn-burn-loss">④′ 烧录左块（成功但丢回执）</button>
+        <button id="btn-burn-fail">④″ 烧录左块（设备失败+丢回包）</button>
+        <button id="btn-recover" class="primary">⑤ 重启对账 /api/recover</button>
+        <button id="btn-hide-red">切换红笔迹隐藏</button>
+      </div>
+      <div id="log" class="log"></div>
+    </section>
+
+    <section class="panel">
+      <h2>块画面（白哑光导出 PNG，最近邻放大）</h2>
+      <div id="blocks" class="blocks"></div>
+    </section>
+
+    <section class="panel">
+      <h2>笔迹 z 序（底 → 顶）</h2>
+      <div id="layers" class="layers"></div>
+    </section>
+
+    <section class="panel">
+      <h2>烧录记录</h2>
+      <div id="burns" class="burns"></div>
+    </section>
+  </main>
+
+  <footer>
+    <span>API：<code>/api/canvas</code> · <code>/api/blocks/&lt;bx&gt;/&lt;by&gt;</code> ·
+      <code>/api/blocks/&lt;bx&gt;/&lt;by&gt;/burn</code> · <code>/api/recover</code> ·
+      <code>/api/export/blocks/&lt;bx&gt;/&lt;by&gt;.png</code></span>
+  </footer>
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+[recover:failure] 新进程启动：加载后端状态与烧录台独立磁盘
+[recover:failure] 磁盘上恢复出的待定烧录: ['burn-failure']；烧录台记录数=0
+[recover:failure] 重启后、对账前查询左块：burn_pending=True，显示上次已确认图像的底烧录=None（待定标记仍在）
+[recover:failure] 对账结果: outcome=failed_terminal
+[recover:failure] 终态错误: 模拟烧录设备故障：burn_id=burn-failure 未执行物理烧录，烧录台未写任何真实记录
+[recover:failure] 烧录终态失败：未安装底图、未冻结任何笔迹；文档顺序仍为 ['red', 'blue']（红为原笔迹，蓝按后来顺序接上）
+[recover:failure] 左块隐藏红后，原红蓝重叠像素 (3,3) 变为蓝调 (118, 157, 242, 255)
+[recover:failure] 重排后 z 序 ['blue', 'red']（红移到蓝之上），导出图已更新
+[recover:failure] 断言 burn_marked_failed: PASS
+[recover:failure] 断言 left_not_pending: PASS
+[recover:failure] 断言 left_no_base_installed: PASS
+[recover:failure] 断言 no_stroke_frozen: PASS
+[recover:failure] 断言 order_red_then_blue_preserved: PASS
+[recover:failure] 断言 left_live_red_and_blue: PASS
+[recover:failure] 断言 failure_left_hide_red_works: PASS
+[recover:failure] 断言 failure_hide_red_leaves_blue: PASS
+[recover:failure] 断言 failure_reorder_red_on_top: PASS
+[recover:failure] 断言 failure_right_red_unaffected: PASS

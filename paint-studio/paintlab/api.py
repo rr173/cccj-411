@@ -1,0 +1,343 @@
+"""标准库实现的 HTTP JSON 后端（无第三方依赖）。
+
+启动：
+
+    python -m paintlab serve --state-dir runtime/backend --station-dir runtime/station \\
+        --host 127.0.0.1 --port 8000
+
+路由一览：
+
+* ``GET  /api/health``
+* ``GET  /api/canvas``                 画布 + 笔迹 z 序 + 烧录摘要 + 块状态
+* ``PUT  /api/canvas``                 初始化 / 重置画布 ``{width,height,block_size}``
+* ``POST /api/strokes``                提交笔迹 ``{id?,rects,color,opacity,visible?}``
+* ``POST /api/strokes/<id>/move``       重排 ``{index}`` 或 ``{after_id}``
+* ``POST /api/strokes/<id>/visibility`` 隐藏/显示 ``{visible}``
+* ``GET  /api/blocks/<bx>/<by>``       块查询视图（``?rational=1`` 带有理载荷）
+* ``GET  /api/blocks``                  全部块视图
+* ``POST /api/blocks/<bx>/<by>/burn``  发起烧录（可选 ``fault`` 注入丢包/设备故障）
+* ``POST /api/recover``                 对所有待定烧录与烧录台对账
+* ``GET  /api/burns`` / ``GET /api/burns/<id>``
+* ``GET  /api/export/blocks/<bx>/<by>.png?which=live|confirmed|pending&matte=white|none``
+* ``GET  /api/export/canvas.png``
+* ``GET  /`` 与 ``/app.js``、``/styles.css`` 提供内置极简查看器（``web/``）。
+"""
+
+from __future__ import annotations
+
+import json
+import mimetypes
+import uuid
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+from .backend import (
+    BurnInProgressError,
+    PaintBackend,
+    PaintBackendError,
+)
+from .station import BurnStation, LossyStationLink, SimulatedBurnDevice
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+WEB_DIR = PROJECT_ROOT / "web"
+
+
+def build_server(
+    backend: PaintBackend,
+    host: str = "127.0.0.1",
+    port: int = 8000,
+    *,
+    web_dir: str | Path | None = None,
+) -> ThreadingHTTPServer:
+    """构造绑定好路由的 :class:`ThreadingHTTPServer`（不自动 serve）。"""
+    web_root = Path(web_dir) if web_dir is not None else WEB_DIR
+
+    class PaintHandler(BaseHTTPRequestHandler):
+        server_version = "PaintLab/1.0"
+        protocol_version = "HTTP/1.1"
+
+        # -- 安静一点的访问日志 ------------------------------------------------
+        def log_message(self, fmt: str, *args) -> None:  # noqa: A003
+            print(f"[api] {self.address_string()} {fmt % args}", flush=True)
+
+        # -- 基础响应工具 ------------------------------------------------------
+        def _send_json(self, obj, status: int = HTTPStatus.OK) -> None:
+            body = json.dumps(obj, ensure_ascii=False, default=str).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _send_bytes(self, body: bytes, content_type: str, status: int = HTTPStatus.OK, cache: bool = False) -> None:
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            if not cache:
+                self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _send_error_json(self, status: int, message: str) -> None:
+            self._send_json({"error": message, "status": status}, status=status)
+
+        def _read_json(self) -> dict:
+            length = int(self.headers.get("Content-Length", 0) or 0)
+            if length <= 0:
+                return {}
+            raw = self.rfile.read(length)
+            try:
+                data = json.loads(raw.decode("utf-8"))
+            except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+                raise ValueError(f"请求体不是合法 JSON: {exc}")
+            if not isinstance(data, dict):
+                raise ValueError("请求体必须是 JSON 对象")
+            return data
+
+        def _query(self) -> dict[str, str]:
+            qs = parse_qs(urlparse(self.path).query)
+            return {k: v[0] for k, v in qs.items()}
+
+        # -- 路由分发 ----------------------------------------------------------
+        def do_GET(self) -> None:  # noqa: N802
+            try:
+                parsed = urlparse(self.path)
+                path = parsed.path
+                if path == "/api/health":
+                    return self._send_json({"ok": True, "service": "paintlab", "version": "1.0.0"})
+                if path == "/api/canvas":
+                    return self._send_json(backend.canvas_view())
+                if path == "/api/blocks":
+                    return self._send_json({"blocks": [backend.block_view(bx, by) for bx, by in self._all_block_coords()]})
+                if path.startswith("/api/blocks/") and path.endswith("/") is False and ".png" not in path:
+                    return self._handle_block_get(path)
+                if path.startswith("/api/export/blocks/") and path.endswith(".png"):
+                    return self._handle_block_png(path)
+                if path == "/api/export/canvas.png":
+                    return self._handle_canvas_png()
+                if path == "/api/burns":
+                    return self._send_json({"burns": [b.to_dict() for b in backend.list_burns()]})
+                if path.startswith("/api/burns/"):
+                    bid = path.rsplit("/", 1)[-1]
+                    burn = backend.burns.get(bid)
+                    if burn is None:
+                        return self._send_error_json(404, f"未知 burn: {bid}")
+                    return self._send_json(burn.to_dict())
+                return self._serve_static(path)
+            except _HttpError as exc:
+                return self._send_error_json(ex.status, str(exc))
+            except (KeyError, IndexError) as exc:
+                return self._send_error_json(404, f"资源不存在: {exc}")
+            except ValueError as exc:
+                return self._send_error_json(400, str(exc))
+            except BurnInProgressError as exc:
+                return self._send_error_json(409, str(exc))
+            except PaintBackendError as exc:
+                return self._send_error_json(409, str(exc))
+            except Exception as exc:  # noqa: BLE001
+                return self._send_error_json(500, f"内部错误: {type(exc).__name__}: {exc}")
+
+        def do_POST(self) -> None:  # noqa: N802
+            try:
+                path = urlparse(self.path).path
+                body = self._read_json()
+                if path == "/api/canvas":
+                    width = int(body.get("width", 32))
+                    height = int(body.get("height", 16))
+                    block_size = int(body.get("block_size", 8))
+                    doc = backend.init_canvas(width, height, block_size)
+                    return self._send_json({"ok": True, "canvas": doc.grid.to_json()}, status=HTTPStatus.CREATED)
+                if path == "/api/strokes":
+                    stroke = backend.add_stroke(
+                        rects=body["rects"],
+                        color=body["color"],
+                        opacity=int(body.get("opacity", 255)),
+                        stroke_id=body.get("id"),
+                        visible=bool(body.get("visible", True)),
+                    )
+                    return self._send_json(stroke.to_dict(), status=HTTPStatus.CREATED)
+                if path.startswith("/api/strokes/") and path.endswith("/move"):
+                    sid = path.split("/")[3]
+                    if "index" in body:
+                        stroke = backend.move_stroke(sid, int(body["index"]))
+                    else:
+                        stroke = backend.move_stroke_after(sid, body.get("after_id"))
+                    return self._send_json(stroke.to_dict())
+                if path.startswith("/api/strokes/") and path.endswith("/visibility"):
+                    sid = path.split("/")[3]
+                    stroke = backend.set_visible(sid, bool(body.get("visible", True)))
+                    return self._send_json(stroke.to_dict())
+                if path.startswith("/api/blocks/") and "/burn" in path:
+                    return self._handle_burn_post(path, body)
+                if path == "/api/recover":
+                    items = backend.recover_pending()
+                    return self._send_json({"items": [i.to_dict() for i in items]})
+                return self._send_error_json(404, f"未知路由: POST {path}")
+            except _HttpError as exc:
+                return self._send_error_json(ex.status, str(exc))
+            except KeyError as exc:
+                return self._send_error_json(400, f"缺少字段: {exc}")
+            except (KeyError, IndexError) as exc:
+                return self._send_error_json(404, f"资源不存在: {exc}")
+            except ValueError as exc:
+                return self._send_error_json(400, str(exc))
+            except BurnInProgressError as exc:
+                return self._send_error_json(409, str(exc))
+            except PaintBackendError as exc:
+                return self._send_error_json(409, str(exc))
+            except Exception as exc:  # noqa: BLE001
+                return self._send_error_json(500, f"内部错误: {type(exc).__name__}: {exc}")
+
+        # 画布初始化同时接受 PUT（REST 语义），处理逻辑与 POST /api/canvas 相同。
+        do_PUT = do_POST
+
+        # -- 具体处理器 --------------------------------------------------------
+        def _all_block_coords(self):
+            grid = backend.doc.grid
+            return [(bx, by) for by in range(grid.rows) for bx in range(grid.cols)]
+
+        def _parse_block_path(self, path: str, *, png: bool = False):
+            # /api/blocks/<bx>/<by>  或  /api/export/blocks/<bx>/<by>.png
+            parts = [p for p in path.split("/") if p]
+            if png:
+                # ['api','export','blocks',bx,'<by>.png']
+                bx = int(parts[3])
+                by = int(parts[4].removesuffix(".png"))
+            else:
+                # ['api','blocks',bx,by]
+                bx = int(parts[2])
+                by = int(parts[3])
+            return bx, by
+
+        def _handle_block_get(self, path: str) -> None:
+            bx, by = self._parse_block_path(path)
+            rational = self._query().get("rational") in ("1", "true", "yes")
+            self._send_json(backend.block_view(bx, by, rational=rational))
+
+        def _matte_from_query(self) -> tuple[int, int, int] | None:
+            matte = self._query().get("matte", "white")
+            if matte in ("none", "transparent", "null"):
+                return None
+            if matte == "white":
+                return (255, 255, 255)
+            if matte == "black":
+                return (0, 0, 0)
+            raise ValueError(f"不支持的 matte: {matte}（white|black|none）")
+
+        def _handle_block_png(self, path: str) -> None:
+            bx, by = self._parse_block_path(path, png=True)
+            which = self._query().get("which", "live")
+            if which not in ("live", "confirmed", "pending_candidate"):
+                raise ValueError("which 必须是 live|confirmed|pending_candidate")
+            png = backend.block_png_bytes(bx, by, which=which, matte=self._matte_from_query())
+            self._send_bytes(png, "image/png")
+
+        def _handle_canvas_png(self) -> None:
+            png = backend.canvas_png_bytes(matte=self._matte_from_query())
+            self._send_bytes(png, "image/png")
+
+        def _handle_burn_post(self, path: str, body: dict) -> None:
+            # /api/blocks/<bx>/<by>/burn
+            parts = [p for p in path.split("/") if p]
+            bx, by = int(parts[2]), int(parts[3])
+            bid = body.get("burn_id") or f"burn-api-{uuid.uuid4().hex[:10]}"
+            fault = body.get("fault", "none")
+            if fault not in ("none", "drop_success", "drop_failure", "device_fail"):
+                raise ValueError("fault 必须是 none|drop_success|drop_failure|device_fail")
+
+            link = None
+            station = backend.station
+            if station is None:
+                raise PaintBackendError("后端未配置烧录台")
+            if fault in ("drop_success", "drop_failure"):
+                if fault == "drop_failure":
+                    device = getattr(station, "device", None)
+                    if hasattr(device, "fail_burns"):
+                        device.fail_burns.add(bid)
+                link = LossyStationLink(station, drop_first_submit={bid})
+            elif fault == "device_fail":
+                device = getattr(station, "device", None)
+                if hasattr(device, "fail_burns"):
+                    device.fail_burns.add(bid)
+                else:
+                    raise PaintBackendError("当前烧录台设备不支持故障注入")
+
+            attempt = backend.request_burn(bx, by, burn_id=bid, link=link)
+            self._send_json(
+                {
+                    "attempt": attempt.to_dict(),
+                    "block_view": backend.block_view(bx, by),
+                },
+                status=HTTPStatus.ACCEPTED if attempt.status == "pending" else HTTPStatus.OK,
+            )
+
+        # -- 静态查看器 --------------------------------------------------------
+        def _serve_static(self, path: str) -> None:
+            if path in ("/", "/index.html"):
+                rel = "index.html"
+            else:
+                rel = path.lstrip("/")
+            target = (web_root / rel).resolve()
+            try:
+                target.relative_to(web_root.resolve())
+            except ValueError:
+                return self._send_error_json(403, "禁止访问 web 目录之外的文件")
+            if not target.is_file():
+                return self._send_json(
+                    {
+                        "service": "paintlab",
+                        "hint": "API 在线；未找到内置查看器静态文件。试试 /api/health",
+                        "web_dir": str(web_root),
+                    },
+                    status=HTTPStatus.NOT_FOUND,
+                )
+            ctype = mimetypes.guess_type(str(target))[0] or "application/octet-stream"
+            self._send_bytes(target.read_bytes(), ctype, cache=True)
+
+    server = ThreadingHTTPServer((host, port), PaintHandler)
+    return server
+
+
+class _HttpError(Exception):
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
+
+
+def serve(
+    state_dir: str | Path,
+    station_dir: str | Path,
+    *,
+    host: str = "127.0.0.1",
+    port: int = 8000,
+    width: int = 32,
+    height: int = 16,
+    block_size: int = 8,
+    auto_recover: bool = True,
+) -> ThreadingHTTPServer:
+    """装配后端 + 烧录台（各自磁盘），启动时对账待定烧录，然后返回 server。"""
+    state_path = Path(state_dir) / "state.json"
+    if state_path.exists():
+        backend = PaintBackend.load(state_dir)
+        print(f"[serve] 已加载后端状态: {state_dir}（笔迹 {len(backend.doc.strokes)} 条，"
+              f"烧录 {len(backend.burns)} 次）", flush=True)
+    else:
+        backend = PaintBackend.create(state_dir, width, height, block_size)
+        print(f"[serve] 新建画布 {width}x{height} block={block_size}，状态目录 {state_dir}", flush=True)
+
+    station = BurnStation(station_dir, device=SimulatedBurnDevice())
+    backend.attach_station(station)
+    print(f"[serve] 烧录台磁盘: {station_dir}（已有真实记录 {len(station.list_records())} 条）", flush=True)
+
+    if auto_recover:
+        items = backend.recover_pending()
+        for item in items:
+            print(f"[serve] 启动对账 {item.burn_id} @ {item.key}: {item.outcome}"
+                  + (f" / {item.error}" if item.error else ""), flush=True)
+
+    server = build_server(backend, host=host, port=port)
+    print(f"[serve] PaintLab API 监听 http://{host}:{server.server_address[1]}", flush=True)
+    return server
