@@ -1,0 +1,12 @@
+[serve] 已加载后端状态: demo_proofs_run/separate/backend（笔迹 3 条，烧录 0 次）
+[serve] 烧录台磁盘: demo_proofs_run/separate/station（已有真实记录 0 条）
+[serve] PaintLab API 监听 http://127.0.0.1:39997
+[api] 127.0.0.1 "GET /api/health HTTP/1.1" 200 -
+[api] 127.0.0.1 "GET /api/proofs HTTP/1.1" 200 -
+[api] 127.0.0.1 "GET /api/proofs/PR-0002 HTTP/1.1" 200 -
+[api] 127.0.0.1 "GET /api/blocks/0/0 HTTP/1.1" 200 -
+[api] 127.0.0.1 "GET /api/export/blocks/0/0.png?matte=none HTTP/1.1" 200 -
+[api] 127.0.0.1 "POST /api/proofs/PR-0002/merge HTTP/1.1" 200 -
+[api] 127.0.0.1 "GET /api/blocks/0/0 HTTP/1.1" 200 -
+[api] 127.0.0.1 "GET /api/blocks/1/0 HTTP/1.1" 200 -
+[api] 127.0.0.1 "GET /api/export/blocks/0/0.png?matte=white HTTP/1.1" 200 -

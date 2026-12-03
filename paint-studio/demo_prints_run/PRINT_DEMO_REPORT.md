@@ -35,7 +35,7 @@
 | `stroke_base_studio_owned` | ✅ | 未注明供稿编号 → 画室自有 |
 | `stroke_alice_supplier` | ✅ |  |
 | `stroke_bob_supplier` | ✅ |  |
-| `burn1_confirmed` | ✅ | 回执 record=REC-000001-c3b9b95b |
+| `burn1_confirmed` | ✅ | 回执 record=REC-000001-3bd88e5b |
 | `print_id_fixed` | ✅ | P-0001 |
 | `print_layers_full_stack` | ✅ | 印样包含完整图层栈（画室底 + alice + bob） |
 | `print_receipt_recorded` | ✅ |  |

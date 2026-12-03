@@ -34,7 +34,16 @@
     </section>
 
     <section class="panel">
-      <h2>笔迹 z 序（底 → 顶）</h2>
+      <h2>区域校样（按块试调可见性 / 不透明度 / 顺序，整份一次合入）</h2>
+      <div class="btn-grid">
+        <button id="btn-proof-seed">Ⓟ 录入演示场景（红跨两块 + 左蓝 + 右绿）并建校样</button>
+        <button id="btn-proof-all">为画布全部块创建校样</button>
+      </div>
+      <div id="proofs" class="proofs"></div>
+    </section>
+
+    <section class="panel">
+      <h2>笔迹 z 序（底 → 顶，全局顺序）</h2>
       <div id="layers" class="layers"></div>
     </section>
 

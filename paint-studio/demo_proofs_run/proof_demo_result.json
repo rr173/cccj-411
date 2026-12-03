@@ -1,0 +1,215 @@
+{
+  "artifacts": [
+    "separate/artifacts/01_pr1_left_preview.png",
+    "separate/artifacts/02_pr1_right_preview.png",
+    "separate/artifacts/03_merged_left_live.png",
+    "separate/artifacts/04_merged_right_live.png",
+    "separate/artifacts/05_merged_canvas.png",
+    "separate/artifacts/06_pr2_left_preview_hide_blue.png",
+    "separate/artifacts/07_separate_final_left_white.png",
+    "conflict/artifacts/10_conflict_left_before_merge.png",
+    "conflict/artifacts/11_conflict_right_before_merge.png",
+    "conflict/artifacts/12_conflict_resolved_left_white.png"
+  ],
+  "checks": {
+    "conflict_block_png_unchanged": true,
+    "conflict_canvas_json_unchanged": true,
+    "conflict_clean_other_block_not_written": true,
+    "conflict_cycle_reason": true,
+    "conflict_http_409": true,
+    "conflict_one_block_reported": true,
+    "conflict_opacity_reason": true,
+    "conflict_original_edits_preserved": true,
+    "conflict_proof_edits_retained": true,
+    "conflict_proof_still_open": true,
+    "conflict_resolved_block_state": true,
+    "conflict_resolved_merge_ok": true,
+    "sep_canvas_left_pixel": true,
+    "sep_canvas_right_pixel": true,
+    "sep_left_preview_blue_untouched": true,
+    "sep_left_preview_red_only_op64": true,
+    "sep_left_preview_swapped_order": true,
+    "sep_merge_ok": true,
+    "sep_merged_left_export_matches_preview": true,
+    "sep_merged_left_state": true,
+    "sep_merged_right_export_matches_preview": true,
+    "sep_merged_right_state": true,
+    "sep_original_left_unchanged": true,
+    "sep_original_right_unchanged": true,
+    "sep_pr2_did_not_touch_unselected_right": true,
+    "sep_pr2_hides_blue_preview": true,
+    "sep_pr2_merged_blue_hidden_left_only": true,
+    "sep_proof_blocks": true,
+    "sep_proof_id": true,
+    "sep_proof_preview_differs_from_live": true,
+    "sep_restart_merge_pr2_ok": true,
+    "sep_restart_merged_state_kept": true,
+    "sep_restart_open_proof_edits_kept": true,
+    "sep_restart_pr1_pixels_kept": true,
+    "sep_restart_proof_statuses": true,
+    "sep_right_preview_green_only": true,
+    "sep_right_preview_red_hidden_transparent": true,
+    "sep_same_stroke_two_blocks_differ": true
+  },
+  "console": [
+    "[separate] 服务子进程已启动: http://127.0.0.1:47877（demo_proofs_run/separate）",
+    "  断言 sep_proof_id: PASS — PR-0001",
+    "  断言 sep_proof_blocks: PASS — ['0,0', '1,0']",
+    "  断言 sep_left_preview_red_only_op64: PASS — 左块 (2,2) 只有 red(α64)",
+    "  断言 sep_left_preview_swapped_order: PASS — 左块 (3,3) = red(α64) over blue(α160)（顺序已交换）",
+    "  断言 sep_left_preview_blue_untouched: PASS — 左块 (1,3) 仅 blue，α160 不变",
+    "  断言 sep_right_preview_red_hidden_transparent: PASS — 右块局部 (0,3) 的 red 在校样中隐藏 → 透明",
+    "  断言 sep_right_preview_green_only: PASS — 右块 (2,3) 只剩 green(α200)",
+    "  断言 sep_original_left_unchanged: PASS — 左块原状态 order=['red', 'blue'] red op=128 vis=True",
+    "  断言 sep_original_right_unchanged: PASS — 右块原状态 order=['red', 'green'] red vis=True",
+    "  断言 sep_proof_preview_differs_from_live: PASS — 校样预览与原画导出字节不同（提交前不影响原画）",
+    "  断言 sep_merge_ok: PASS — applied blocks=['0,0', '1,0']",
+    "  断言 sep_merged_left_state: PASS — 左块 order=['blue', 'red'] red op=64",
+    "  断言 sep_merged_right_state: PASS — 右块 red visible=False",
+    "  断言 sep_same_stroke_two_blocks_differ: PASS — 左 red(order=1,op=64,vis=True) vs 右 red(order=0,op=128,vis=False)",
+    "  断言 sep_merged_left_export_matches_preview: PASS — 合入后左块导出与校样预览字节一致",
+    "  断言 sep_merged_right_export_matches_preview: PASS — 合入后右块导出与校样预览字节一致",
+    "  断言 sep_canvas_left_pixel: PASS — 整画导出全局 (3,3) = 合并后左块叠色",
+    "  断言 sep_canvas_right_pixel: PASS — 整画导出全局 (10,3) = 右块绿（红已按校样隐藏）",
+    "  断言 sep_pr2_hides_blue_preview: PASS — PR-0002 左块预览中仅蓝覆盖的 (1,3) 变透明",
+    "[separate] 重启服务子进程已启动: http://127.0.0.1:39997",
+    "  断言 sep_restart_proof_statuses: PASS — {'PR-0001': 'merged', 'PR-0002': 'open'}",
+    "  断言 sep_restart_open_proof_edits_kept: PASS — PR-0002 的 blue 隐藏调整随持久化保留",
+    "  断言 sep_restart_merged_state_kept: PASS — 左块 order=['blue', 'red']",
+    "  断言 sep_restart_pr1_pixels_kept: PASS — 重启后左块像素与合入时一致",
+    "  断言 sep_restart_merge_pr2_ok: PASS — 重启后未合入校样可继续合入",
+    "  断言 sep_pr2_merged_blue_hidden_left_only: PASS — 左块 blue 已隐藏",
+    "  断言 sep_pr2_did_not_touch_unselected_right: PASS — PR-0002 只选左块：右块查询视图与合入前完全一致",
+    "[conflict] 服务子进程已启动: http://127.0.0.1:41201（demo_proofs_run/conflict）",
+    "  断言 conflict_http_409: PASS — 实际状态码 409",
+    "  断言 conflict_one_block_reported: PASS — [{\"block_key\": \"0,0\", \"bx\": 0, \"by\": 0, \"reasons\": [\"笔迹 r 的不透明度冲突：创建校样时为 128；校样改成 90，原画改成 200，两边改成不同值\", \"合并后的顺序关系无法同时成立（约束图存在循环）：r → y → b；请调整校样顺序或原画顺序后再合入\"]}]",
+    "  断言 conflict_opacity_reason: PASS — 笔迹 r 的不透明度冲突：创建校样时为 128；校样改成 90，原画改成 200，两边改成不同值、合并后的顺序关系无法同时成立（约束图存在循环）：r → y → b；请调整校样顺序或原画顺序后再合入",
+    "  断言 conflict_cycle_reason: PASS — 合并后的顺序关系无法同时成立（约束图存在循环）：r → y → b；请调整校样顺序或原画顺序后再合入",
+    "  断言 conflict_canvas_json_unchanged: PASS — 失败合入前后 GET /api/canvas 完全一致",
+    "  断言 conflict_block_png_unchanged: PASS — 两块导出字节在失败合入前后一致",
+    "  断言 conflict_proof_still_open: PASS — open",
+    "  断言 conflict_proof_edits_retained: PASS — order=['b', 'r', 'y'] r.op=90",
+    "  断言 conflict_clean_other_block_not_written: PASS — 右块顺序仍为 ['r', 'g']（整份拒绝，无部分写入）",
+    "  断言 conflict_original_edits_preserved: PASS — 原画左块 order=['r', 'y', 'b'] r.op=200",
+    "  断言 conflict_resolved_merge_ok: PASS — 改齐后合入成功",
+    "  断言 conflict_resolved_block_state: PASS — order=['r', 'y', 'b']"
+  ],
+  "details": {
+    "conflict_block_png_unchanged": "两块导出字节在失败合入前后一致",
+    "conflict_canvas_json_unchanged": "失败合入前后 GET /api/canvas 完全一致",
+    "conflict_clean_other_block_not_written": "右块顺序仍为 ['r', 'g']（整份拒绝，无部分写入）",
+    "conflict_cycle_reason": "合并后的顺序关系无法同时成立（约束图存在循环）：r → y → b；请调整校样顺序或原画顺序后再合入",
+    "conflict_http_409": "实际状态码 409",
+    "conflict_one_block_reported": "[{\"block_key\": \"0,0\", \"bx\": 0, \"by\": 0, \"reasons\": [\"笔迹 r 的不透明度冲突：创建校样时为 128；校样改成 90，原画改成 200，两边改成不同值\", \"合并后的顺序关系无法同时成立（约束图存在循环）：r → y → b；请调整校样顺序或原画顺序后再合入\"]}]",
+    "conflict_opacity_reason": "笔迹 r 的不透明度冲突：创建校样时为 128；校样改成 90，原画改成 200，两边改成不同值、合并后的顺序关系无法同时成立（约束图存在循环）：r → y → b；请调整校样顺序或原画顺序后再合入",
+    "conflict_original_edits_preserved": "原画左块 order=['r', 'y', 'b'] r.op=200",
+    "conflict_proof_edits_retained": "order=['b', 'r', 'y'] r.op=90",
+    "conflict_proof_still_open": "open",
+    "conflict_resolved_block_state": "order=['r', 'y', 'b']",
+    "conflict_resolved_merge_ok": "改齐后合入成功",
+    "sep_canvas_left_pixel": "整画导出全局 (3,3) = 合并后左块叠色",
+    "sep_canvas_right_pixel": "整画导出全局 (10,3) = 右块绿（红已按校样隐藏）",
+    "sep_left_preview_blue_untouched": "左块 (1,3) 仅 blue，α160 不变",
+    "sep_left_preview_red_only_op64": "左块 (2,2) 只有 red(α64)",
+    "sep_left_preview_swapped_order": "左块 (3,3) = red(α64) over blue(α160)（顺序已交换）",
+    "sep_merge_ok": "applied blocks=['0,0', '1,0']",
+    "sep_merged_left_export_matches_preview": "合入后左块导出与校样预览字节一致",
+    "sep_merged_left_state": "左块 order=['blue', 'red'] red op=64",
+    "sep_merged_right_export_matches_preview": "合入后右块导出与校样预览字节一致",
+    "sep_merged_right_state": "右块 red visible=False",
+    "sep_original_left_unchanged": "左块原状态 order=['red', 'blue'] red op=128 vis=True",
+    "sep_original_right_unchanged": "右块原状态 order=['red', 'green'] red vis=True",
+    "sep_pr2_did_not_touch_unselected_right": "PR-0002 只选左块：右块查询视图与合入前完全一致",
+    "sep_pr2_hides_blue_preview": "PR-0002 左块预览中仅蓝覆盖的 (1,3) 变透明",
+    "sep_pr2_merged_blue_hidden_left_only": "左块 blue 已隐藏",
+    "sep_proof_blocks": "['0,0', '1,0']",
+    "sep_proof_id": "PR-0001",
+    "sep_proof_preview_differs_from_live": "校样预览与原画导出字节不同（提交前不影响原画）",
+    "sep_restart_merge_pr2_ok": "重启后未合入校样可继续合入",
+    "sep_restart_merged_state_kept": "左块 order=['blue', 'red']",
+    "sep_restart_open_proof_edits_kept": "PR-0002 的 blue 隐藏调整随持久化保留",
+    "sep_restart_pr1_pixels_kept": "重启后左块像素与合入时一致",
+    "sep_restart_proof_statuses": "{'PR-0001': 'merged', 'PR-0002': 'open'}",
+    "sep_right_preview_green_only": "右块 (2,3) 只剩 green(α200)",
+    "sep_right_preview_red_hidden_transparent": "右块局部 (0,3) 的 red 在校样中隐藏 → 透明",
+    "sep_same_stroke_two_blocks_differ": "左 red(order=1,op=64,vis=True) vs 右 red(order=0,op=128,vis=False)"
+  },
+  "root": "demo_proofs_run",
+  "timeline": [
+    [
+      "separate",
+      "启动 paintlab serve 子进程",
+      "HTTP 健康检查通过"
+    ],
+    [
+      "separate",
+      "录入 red（跨两块,α128）/ blue（左,α160）/ green（右,α200）",
+      "全局 z 序 red<blue<green"
+    ],
+    [
+      "separate",
+      "POST /api/proofs blocks=[[0,0],[1,0]] → PR-0001",
+      "快照两块确认底图（空）与各自可编辑笔迹"
+    ],
+    [
+      "separate",
+      "左块：red opacity=64 且 order=[blue,red]；右块：red visible=false",
+      "同一 red 在两块的校样状态不同"
+    ],
+    [
+      "separate",
+      "核对合入前 GET /api/blocks 与导出",
+      "原画两块均保持原状态"
+    ],
+    [
+      "separate",
+      "POST /api/proofs/PR-0001/merge",
+      "200 成功，两块块级状态写入原画"
+    ],
+    [
+      "separate",
+      "GET /api/export/canvas.png 逐像素核对",
+      "整画按各块实际状态合成"
+    ],
+    [
+      "separate",
+      "创建只选左块的 PR-0002 并隐藏 blue（不合入），随后杀掉服务",
+      "验证重启后继续处理未合入校样"
+    ],
+    [
+      "separate",
+      "全新子进程 python -m paintlab serve（同一 state/station 目录）",
+      "启动自动对账；校样与块状态从 state.json 重建"
+    ],
+    [
+      "separate",
+      "重启后 POST /api/proofs/PR-0002/merge",
+      "成功；未选择的右块不变"
+    ],
+    [
+      "conflict",
+      "启动第二个真实服务场景（独立状态目录）",
+      "HTTP 健康检查通过"
+    ],
+    [
+      "conflict",
+      "录入 r(跨两块) / b,y(左) / g(右)；左序 [r,b,y]，右序 [r,g]",
+      "为顺序循环冲突准备三笔左块"
+    ],
+    [
+      "conflict",
+      "校样：左 order=[b,r,y]、r op=90；原画：r op=200、b 移到 y 后",
+      "两边对 r 不透明度改成不同值，且顺序关系合成成环"
+    ],
+    [
+      "conflict",
+      "POST /api/proofs/PR-0001/merge",
+      "409：块 0,0 报告不透明度冲突 + 顺序循环（合并后的顺序关系无法同时成立（约束图存在循环）：r → y → b；请调整校样顺序或原画顺序后再合入…）"
+    ],
+    [
+      "conflict",
+      "校样顺序改 [r,y,b]、r op=200 后重新 merge",
+      "200 成功"
+    ]
+  ]
+}

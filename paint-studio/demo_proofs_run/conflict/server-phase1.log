@@ -1,0 +1,28 @@
+[serve] 新建画布 32x16 block=8，状态目录 demo_proofs_run/conflict/backend
+[serve] 烧录台磁盘: demo_proofs_run/conflict/station（已有真实记录 0 条）
+[serve] PaintLab API 监听 http://127.0.0.1:41201
+[api] 127.0.0.1 "GET /api/health HTTP/1.1" 200 -
+[api] 127.0.0.1 "PUT /api/canvas HTTP/1.1" 201 -
+[api] 127.0.0.1 "POST /api/strokes HTTP/1.1" 201 -
+[api] 127.0.0.1 "POST /api/strokes HTTP/1.1" 201 -
+[api] 127.0.0.1 "POST /api/strokes HTTP/1.1" 201 -
+[api] 127.0.0.1 "POST /api/strokes HTTP/1.1" 201 -
+[api] 127.0.0.1 "POST /api/proofs HTTP/1.1" 201 -
+[api] 127.0.0.1 "POST /api/proofs/PR-0001/blocks/0/0/order HTTP/1.1" 200 -
+[api] 127.0.0.1 "POST /api/proofs/PR-0001/blocks/0/0/strokes/r/opacity HTTP/1.1" 200 -
+[api] 127.0.0.1 "POST /api/strokes/r/opacity HTTP/1.1" 200 -
+[api] 127.0.0.1 "POST /api/strokes/b/move HTTP/1.1" 200 -
+[api] 127.0.0.1 "GET /api/canvas HTTP/1.1" 200 -
+[api] 127.0.0.1 "GET /api/export/blocks/0/0.png?matte=none HTTP/1.1" 200 -
+[api] 127.0.0.1 "GET /api/export/blocks/1/0.png?matte=none HTTP/1.1" 200 -
+[api] 127.0.0.1 "POST /api/proofs/PR-0001/merge HTTP/1.1" 409 -
+[api] 127.0.0.1 "GET /api/canvas HTTP/1.1" 200 -
+[api] 127.0.0.1 "GET /api/export/blocks/0/0.png?matte=none HTTP/1.1" 200 -
+[api] 127.0.0.1 "GET /api/export/blocks/1/0.png?matte=none HTTP/1.1" 200 -
+[api] 127.0.0.1 "GET /api/proofs/PR-0001 HTTP/1.1" 200 -
+[api] 127.0.0.1 "GET /api/blocks/1/0 HTTP/1.1" 200 -
+[api] 127.0.0.1 "POST /api/proofs/PR-0001/blocks/0/0/order HTTP/1.1" 200 -
+[api] 127.0.0.1 "POST /api/proofs/PR-0001/blocks/0/0/strokes/r/opacity HTTP/1.1" 200 -
+[api] 127.0.0.1 "POST /api/proofs/PR-0001/merge HTTP/1.1" 200 -
+[api] 127.0.0.1 "GET /api/blocks/0/0 HTTP/1.1" 200 -
+[api] 127.0.0.1 "GET /api/export/blocks/0/0.png?matte=white HTTP/1.1" 200 -

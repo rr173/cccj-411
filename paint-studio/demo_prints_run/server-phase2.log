@@ -1,6 +1,6 @@
 [serve] 已加载后端状态: demo_prints_run/backend（笔迹 0 条，烧录 0 次）
 [serve] 烧录台磁盘: demo_prints_run/station（已有真实记录 2 条）
-[serve] PaintLab API 监听 http://127.0.0.1:43395
+[serve] PaintLab API 监听 http://127.0.0.1:59551
 [api] 127.0.0.1 "GET /api/health HTTP/1.1" 200 -
 [api] 127.0.0.1 "GET /api/exhibitions HTTP/1.1" 200 -
 [api] 127.0.0.1 "GET /api/exhibitions/hall-b/prints/P-0001.png HTTP/1.1" 200 -

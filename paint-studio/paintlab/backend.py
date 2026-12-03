@@ -26,10 +26,19 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .composite import capture_burn_candidate, render_block
+from .composite import capture_block_candidate, render_resolved_block
 from .geometry import block_key
 from .image import RationalImage, encode_png
 from .model import CanvasDocument
+from .proofs import (
+    Proof,
+    ProofBlock,
+    ProofConflictError,
+    ProofLayer,
+    ProofNotFoundError,
+    ProofStateError,
+    plan_proof_merge,
+)
 from .prints import (
     BurnNotConfirmedError,
     Print,
@@ -74,6 +83,9 @@ class BurnState:
     error: str | None = None
     attempts: int = 0
     transport_note: str | None = None
+    #: 烧录发起时刻每层的块内实际状态快照
+    #: ``[{"stroke_id","opacity","supplier"}]``，顺序即烧录时底→顶叠放顺序。
+    layer_snapshots: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -91,6 +103,7 @@ class BurnState:
             "error": self.error,
             "attempts": self.attempts,
             "transport_note": self.transport_note,
+            "layer_snapshots": [dict(s) for s in self.layer_snapshots],
         }
 
     @classmethod
@@ -110,6 +123,7 @@ class BurnState:
             error=data.get("error"),
             attempts=int(data.get("attempts", 0)),
             transport_note=data.get("transport_note"),
+            layer_snapshots=[dict(s) for s in data.get("layer_snapshots", [])],
         )
 
     def to_request(self) -> BurnRequest:
@@ -171,6 +185,9 @@ class PaintBackend:
         self.state_path = self.state_dir / "state.json"
         self.doc = doc or CanvasDocument(16, 8, 8)
         self.burns: dict[str, BurnState] = {}
+        #: 区域校样（proof_id -> Proof），随 state.json 原子持久化。
+        self.proofs: dict[str, Proof] = {}
+        self._proof_number = 0
         self.station: BurnStation | None = None
         self._lock = threading.RLock()
         # 印样库：独立文件持久化，与 state.json / 烧录台磁盘互不影响；
@@ -194,6 +211,12 @@ class PaintBackend:
         backend = cls(state_dir)
         backend.doc = CanvasDocument.from_dict(data["doc"])
         backend.burns = {b["burn_id"]: BurnState.from_dict(b) for b in data.get("burns", [])}
+        backend.proofs = {p["proof_id"]: Proof.from_dict(p) for p in data.get("proofs", [])}
+        backend._proof_number = max(
+            (int(p.proof_id.split("-", 1)[1]) for p in backend.proofs.values()
+             if p.proof_id.startswith("PR-") and p.proof_id.split("-", 1)[1].isdigit()),
+            default=0,
+        )
         return backend
 
     def attach_station(self, station: BurnStation) -> "PaintBackend":
@@ -206,6 +229,7 @@ class PaintBackend:
             "version": 1,
             "doc": self.doc.to_dict(),
             "burns": [b.to_dict() for b in self.burns.values()],
+            "proofs": [p.to_dict() for p in self.proofs.values()],
         }
         tmp = self.state_dir / f".{self.state_path.name}.{os.getpid()}.tmp"
         data = json.dumps(payload, ensure_ascii=False, sort_keys=True)
@@ -232,6 +256,14 @@ class PaintBackend:
         with self._lock:
             self.doc = CanvasDocument(width, height, block_size)
             self.burns = {}
+            # 画布重置使原画的全部旧校样失效（记录保留以便查询 / 审计，
+            # 但不能再调整或合入）；印样库 prints.json 不受影响。
+            now = _now_iso()
+            for proof in self.proofs.values():
+                if proof.status == "open":
+                    proof.status = "invalidated"
+                    proof.invalid_reason = "canvas_reset"
+                    proof.updated_at = now
             self.save()
             return self.doc
 
@@ -266,6 +298,13 @@ class PaintBackend:
     def set_visible(self, stroke_id: str, visible: bool):
         with self._lock:
             stroke = self.doc.set_visible(stroke_id, visible)
+            self.save()
+            return stroke
+
+    def set_stroke_opacity(self, stroke_id: str, opacity: int):
+        """全局修改笔迹不透明度（0–255），并按规则传播到仍可编辑的各块。"""
+        with self._lock:
+            stroke = self.doc.set_opacity(stroke_id, opacity)
             self.save()
             return stroke
 
@@ -326,7 +365,11 @@ class PaintBackend:
 
             base_burn = self.confirmed_base_for(key)
             base_image = base_burn.candidate if base_burn is not None else None
-            candidate, included = capture_burn_candidate(self.doc, bx, by, base_image)
+            # 按该块“实际笔迹状态”抓取候选（块级顺序 / 可见性 / 不透明度
+            # 可能已被区域校样合入改写），同时保存烧录时刻的图层快照。
+            candidate, included, layer_snapshots = capture_block_candidate(
+                self.doc, bx, by, base_image
+            )
             requested_seq = self.doc.current_seq()
 
             now = _now_iso()
@@ -342,6 +385,7 @@ class PaintBackend:
                 created_at=now,
                 updated_at=now,
                 attempts=1,
+                layer_snapshots=layer_snapshots,
             )
             self.burns[burn_id] = burn
             self.save()  # 先持久化“待定”，保证进程被杀死也能在重启后对账
@@ -498,8 +542,9 @@ class PaintBackend:
                 return pending.candidate.clone()
             base_burn = self.confirmed_base_for(key)
             base = base_burn.candidate if base_burn is not None else None
-            strokes = self.doc.strokes_for_block(bx, by)
-            return render_block(grid, bx, by, strokes, base=base)
+            # 按各块实际的笔迹状态（可能含校样合入的块级顺序 / 属性）渲染。
+            layers = self.doc.resolved_layers(bx, by)
+            return render_resolved_block(grid, bx, by, layers, base=base)
 
     def block_view(self, bx: int, by: int, *, rational: bool = False) -> dict[str, Any]:
         with self._lock:
@@ -512,10 +557,13 @@ class PaintBackend:
             base_img = base_burn.candidate if base_burn is not None else RationalImage.transparent(
                 brect.width, brect.height
             )
-            live_strokes = self.doc.strokes_for_block(bx, by)
-            live_img = render_block(grid, bx, by, live_strokes, base=base_img)
+            # 块的实际层栈（块级顺序 + 块级可见性 / 不透明度覆盖）。
+            live_layers = self.doc.resolved_layers(bx, by)
+            live_img = render_resolved_block(grid, bx, by, live_layers, base=base_img)
 
             z_index = {sid: i for i, sid in enumerate(self.doc.z_order_ids())}
+            block_order_ids = [layer.stroke.id for layer in live_layers]
+            bs = self.doc.block_states.get(key)
             layers: list[dict[str, Any]] = [
                 {
                     "kind": "base",
@@ -524,11 +572,8 @@ class PaintBackend:
                     "order": -1,
                 }
             ]
-            for stroke in self.doc.strokes:
-                if stroke.is_frozen_in(key):
-                    continue
-                if not stroke.intersects_block(grid, bx, by):
-                    continue
+            for block_index, layer in enumerate(live_layers):
+                stroke = layer.stroke
                 tag = "live"
                 if pending is not None:
                     if stroke.id in pending.included:
@@ -541,11 +586,21 @@ class PaintBackend:
                     {
                         "kind": "stroke",
                         "stroke_id": stroke.id,
-                        "order": z_index[stroke.id],
+                        # order：该块实际底→顶下标；global_order：全局 z 序下标。
+                        "order": block_index,
+                        "global_order": z_index[stroke.id],
                         "seq": stroke.seq,
                         "color": [stroke.r, stroke.g, stroke.b],
-                        "opacity": stroke.opacity,
-                        "visible": stroke.visible,
+                        # 以下两个值是该块实际生效值（可能来自校样合入的块级覆盖）。
+                        "opacity": layer.opacity,
+                        "visible": layer.visible,
+                        "global_opacity": stroke.opacity,
+                        "global_visible": stroke.visible,
+                        "block_overridden": (
+                            bs is not None
+                            and (stroke.id in bs.opacity or stroke.id in bs.visible
+                                 or (bool(bs.order) and stroke.id in bs.order))
+                        ),
                         "pending_relation": tag,
                     }
                 )
@@ -590,6 +645,8 @@ class PaintBackend:
                     "error": pending.error,
                 },
                 "layers": layers,
+                "block_order": block_order_ids,
+                "block_state": bs.to_dict() if bs is not None else None,
                 "frozen_strokes": frozen,
                 "live_rgba8": live_img.export_rgba8(),
                 "ordering_invariant": (
@@ -609,11 +666,22 @@ class PaintBackend:
         with self._lock:
             grid = self.doc.grid
             blocks = []
+            block_states: dict[str, dict[str, Any]] = {}
             for by in range(grid.rows):
                 for bx in range(grid.cols):
                     key = block_key(bx, by)
                     pending = self.pending_burn_for(key)
                     base = self.confirmed_base_for(key)
+                    layers = self.doc.resolved_layers(bx, by)
+                    block_states[key] = {
+                        "order": [layer.stroke.id for layer in layers],
+                        "visibility": {layer.stroke.id: layer.visible for layer in layers},
+                        "opacity": {layer.stroke.id: layer.opacity for layer in layers},
+                        "independent_order": (
+                            self.doc.block_states.get(key) is not None
+                            and bool(self.doc.block_states[key].order)
+                        ),
+                    }
                     blocks.append(
                         {
                             "bx": bx,
@@ -628,6 +696,8 @@ class PaintBackend:
                 "canvas": grid.to_json(),
                 "z_order": self.doc.z_order_ids(),
                 "strokes": [s.to_dict() for s in self.doc.strokes],
+                "block_states": block_states,
+                "proofs": [p.summary() for p in self.proofs.values()],
                 "burns": [
                     {
                         "burn_id": b.burn_id,
@@ -667,20 +737,29 @@ class PaintBackend:
             if other.key == burn.key and other.status == "confirmed":
                 base = other
         layers: list[PrintLayer] = self._layers_for_burn(base) if base is not None else []
+        # 烧录时刻每层的不透明度 / 供稿归属快照（顺序与 burn.included 一致）。
+        # 随后原画可能通过全局改不透明度 / 校样合入改变当前值，但登记印样
+        # 必须保留“所烧块当时”的叠放顺序、不透明度与供稿归属。
+        snap_by_id = {str(s.get("stroke_id")): s for s in burn.layer_snapshots}
         for sid in burn.included:
             stroke = self.doc.find(sid)
             if stroke is None:
                 raise PaintBackendError(
                     f"烧录 {burn.burn_id} 的参与笔迹 {sid} 已不在文档中，无法登记印样"
                 )
+            snap = snap_by_id.get(sid)
+            opacity = int(snap["opacity"]) if snap and snap.get("opacity") is not None else stroke.opacity
+            supplier = snap.get("supplier") if snap is not None else stroke.supplier
+            if supplier is not None:
+                supplier = str(supplier)
             layers.append(
                 PrintLayer(
                     rects=list(stroke.rects),
                     r=stroke.r,
                     g=stroke.g,
                     b=stroke.b,
-                    opacity=stroke.opacity,
-                    supplier=stroke.supplier,
+                    opacity=opacity,
+                    supplier=supplier,
                 )
             )
         return layers
@@ -753,6 +832,255 @@ class PaintBackend:
         return encode_png(image.width, image.height, image.export_flat_rgba8(matte=None))
 
     # ------------------------------------------------------------------ #
+    # 区域校样：创建 / 按块调整 / 预览 / 合入 / 丢弃
+    #
+    # 所有方法都在 self._lock 内完成“计算 + 变更 + 原子落盘”，因此合入与
+    # 原画编辑、烧录、查询 / 导出并发时，外部观察到的等价于某个完整顺序；
+    # 冲突路径在任何文档 / 校样状态写入之前抛出，整份校样不会部分落盘。
+    # ------------------------------------------------------------------ #
+
+    def _allocate_proof_id(self) -> str:
+        self._proof_number += 1
+        return f"PR-{self._proof_number:04d}"
+
+    @staticmethod
+    def _parse_block_coords(blocks: Any) -> list[tuple[int, int]]:
+        """把请求里的 blocks 规范成去重后的 ``[(bx, by), ...]``（保序）。"""
+        if not isinstance(blocks, (list, tuple)) or not blocks:
+            raise ValueError("创建校样必须指定至少一个图块：blocks=[[bx,by], ...]")
+        coords: list[tuple[int, int]] = []
+        seen: set[str] = set()
+        for i, item in enumerate(blocks):
+            if isinstance(item, str):
+                if "," not in item:
+                    raise ValueError(f"blocks[{i}] 字符串必须是 'bx,by' 形式")
+                bx_s, by_s = item.split(",", 1)
+                bx, by = int(bx_s.strip()), int(by_s.strip())
+            elif isinstance(item, (list, tuple)) and len(item) == 2:
+                bx, by = int(item[0]), int(item[1])
+            elif isinstance(item, dict) and "bx" in item and "by" in item:
+                bx, by = int(item["bx"]), int(item["by"])
+            else:
+                raise ValueError(f"blocks[{i}] 必须是 [bx,by]、'bx,by' 或 {{bx,by}}")
+            key = block_key(bx, by)
+            if key not in seen:
+                seen.add(key)
+                coords.append((bx, by))
+        return coords
+
+    def _get_proof_locked(self, proof_id: str) -> Proof:
+        proof = self.proofs.get(proof_id)
+        if proof is None:
+            raise ProofNotFoundError(f"未知校样: {proof_id}")
+        return proof
+
+    def create_proof(self, blocks: Any, proof_id: str | None = None) -> Proof:
+        """创建区域校样：快照所选各块的已确认底图与全部可编辑笔迹状态。"""
+        with self._lock:
+            coords = self._parse_block_coords(blocks)
+            # 守门 1：所选块有待定烧录时暂不能创建校样。
+            busy = [
+                block_key(bx, by)
+                for bx, by in coords
+                if self.pending_burn_for(block_key(bx, by)) is not None
+            ]
+            if busy:
+                raise BurnInProgressError(
+                    f"所选块 {', '.join(busy)} 存在待定烧录，暂不能创建校样"
+                )
+            pid = proof_id or self._allocate_proof_id()
+            if pid in self.proofs:
+                raise ValueError(f"proof_id 已存在: {pid}")
+
+            now = _now_iso()
+            proof = Proof(
+                proof_id=pid,
+                created_at=now,
+                updated_at=now,
+                base_seq=self.doc.current_seq(),
+            )
+            for bx, by in coords:
+                key = block_key(bx, by)
+                brect = self.doc.grid.block_rect(bx, by)  # 越界 → IndexError → 404
+                base_burn = self.confirmed_base_for(key)
+                base_image = (
+                    base_burn.candidate.clone()
+                    if base_burn is not None
+                    else RationalImage.transparent(brect.width, brect.height)
+                )
+                # 记录当时该块的实际笔迹状态（含隐藏笔迹与块级覆盖）。
+                layers = self.doc.resolved_layers(bx, by)
+                order = [layer.stroke.id for layer in layers]
+                proof_layers = {
+                    layer.stroke.id: ProofLayer(
+                        stroke_id=layer.stroke.id,
+                        base_visible=bool(layer.visible),
+                        base_opacity=int(layer.opacity),
+                        visible=bool(layer.visible),
+                        opacity=int(layer.opacity),
+                        rects=list(layer.stroke.rects),
+                        r=layer.stroke.r,
+                        g=layer.stroke.g,
+                        b=layer.stroke.b,
+                        supplier=layer.stroke.supplier,
+                    )
+                    for layer in layers
+                }
+                proof.blocks[key] = ProofBlock(
+                    key=key,
+                    bx=bx,
+                    by=by,
+                    base_burn_id=base_burn.burn_id if base_burn is not None else None,
+                    base_image=base_image,
+                    base_order=list(order),
+                    order=list(order),
+                    layers=proof_layers,
+                )
+            self.proofs[pid] = proof
+            self.save()
+            return proof
+
+    def list_proofs(self) -> list[Proof]:
+        with self._lock:
+            return list(self.proofs.values())
+
+    def proof_list_view(self) -> dict[str, Any]:
+        with self._lock:
+            return {"proofs": [p.summary() for p in self.proofs.values()]}
+
+    def proof_view(self, proof_id: str, *, with_preview: bool = False) -> dict[str, Any]:
+        with self._lock:
+            proof = self._get_proof_locked(proof_id)
+            view = proof.to_dict()
+            if with_preview:
+                for block_data, pb in zip(view["blocks"], proof.blocks.values()):
+                    image = self._proof_preview_image_locked(pb)
+                    block_data["preview_rgba8"] = image.export_rgba8()
+            return view
+
+    def _proof_preview_image_locked(self, pb: ProofBlock) -> RationalImage:
+        """校样预览：校样工作状态叠在创建时的底图快照上（与原画当前状态无关）。"""
+        layers = pb.preview_layers(self.doc)
+        return render_resolved_block(self.doc.grid, pb.bx, pb.by, layers, base=pb.base_image)
+
+    def proof_preview_png_bytes(
+        self,
+        proof_id: str,
+        bx: int,
+        by: int,
+        matte=(255, 255, 255),
+    ) -> bytes:
+        with self._lock:
+            proof = self._get_proof_locked(proof_id)
+            pb = proof.block(block_key(bx, by))
+            image = self._proof_preview_image_locked(pb)
+            return encode_png(image.width, image.height, image.export_flat_rgba8(matte=matte))
+
+    def _mutate_proof_block(
+        self,
+        proof_id: str,
+        bx: int,
+        by: int,
+        mutate,
+    ) -> Proof:
+        with self._lock:
+            proof = self._get_proof_locked(proof_id)
+            proof.require_open()
+            pb = proof.block(block_key(bx, by))
+            mutate(pb)
+            proof.touch()
+            self.save()
+            return proof
+
+    def update_proof_visibility(self, proof_id: str, bx: int, by: int, stroke_id: str, visible: bool) -> Proof:
+        return self._mutate_proof_block(
+            proof_id, bx, by, lambda pb: pb.set_visibility(stroke_id, visible)
+        )
+
+    def update_proof_opacity(self, proof_id: str, bx: int, by: int, stroke_id: str, opacity: int) -> Proof:
+        return self._mutate_proof_block(
+            proof_id, bx, by, lambda pb: pb.set_opacity(stroke_id, opacity)
+        )
+
+    def set_proof_order(self, proof_id: str, bx: int, by: int, order: list[str]) -> Proof:
+        return self._mutate_proof_block(proof_id, bx, by, lambda pb: pb.set_order(order))
+
+    def move_proof_layer(
+        self,
+        proof_id: str,
+        bx: int,
+        by: int,
+        stroke_id: str,
+        *,
+        index: int | None = None,
+        after_id: str | None = ...,
+    ) -> Proof:
+        return self._mutate_proof_block(
+            proof_id,
+            bx,
+            by,
+            lambda pb: pb.move_layer(stroke_id, index=index, after_id=after_id),
+        )
+
+    def discard_proof(self, proof_id: str) -> Proof:
+        with self._lock:
+            proof = self._get_proof_locked(proof_id)
+            if proof.status == "open":
+                proof.status = "discarded"
+                proof.invalid_reason = "discarded_by_proofer"
+                proof.touch()
+                self.save()
+            return proof
+
+    def merge_proof(self, proof_id: str) -> tuple[Proof, dict[str, Any]]:
+        """合入校样：计算三方合并计划；有任何块冲突则整体拒绝、不写原画。
+
+        成功时把各块合并后的实际状态写入 ``doc.block_states``（同一次锁内
+        完成全部块并只落盘一次），校样标记 ``merged`` 并保留合入摘要。
+        """
+        with self._lock:
+            proof = self._get_proof_locked(proof_id)
+            proof.require_open()
+
+            pending_keys = {b.key for b in self.burns.values() if b.status == "pending"}
+            base_burn_ids: dict[str, str | None] = {}
+            for key in proof.blocks:
+                base_burn = self.confirmed_base_for(key)
+                base_burn_ids[key] = base_burn.burn_id if base_burn is not None else None
+
+            plan = plan_proof_merge(
+                self.doc,
+                proof,
+                pending_keys=pending_keys,
+                base_burn_ids=base_burn_ids,
+            )
+            if not plan.ok:
+                # 冲突路径：不修改文档 / 校样状态，不 save，整份校样保持 open。
+                raise ProofConflictError(plan.conflicts)
+
+            applied: dict[str, Any] = {}
+            for mp in plan.blocks:
+                bs = self.doc.block_state(mp.key, create=True)
+                bs.order = list(mp.order)
+                bs.visible.update(mp.visibility)
+                bs.opacity.update(mp.opacity)
+                applied[mp.key] = {
+                    "bx": mp.bx,
+                    "by": mp.by,
+                    "order": list(mp.order),
+                    "visibility": dict(mp.visibility),
+                    "opacity": dict(mp.opacity),
+                    "property_decisions": mp.property_decisions,
+                }
+
+            proof.status = "merged"
+            proof.merged_at = _now_iso()
+            proof.merge_summary = {"merged_at": proof.merged_at, "applied": applied}
+            proof.touch()
+            self.save()  # 文档块状态 + 校样状态一次性原子落盘
+            return proof, applied
+
+    # ------------------------------------------------------------------ #
     # 导出（唯一整数舍入发生处）
     # ------------------------------------------------------------------ #
 
@@ -770,7 +1098,9 @@ class PaintBackend:
                     key = block_key(bx, by)
                     base_burn = self.confirmed_base_for(key)
                     base = base_burn.candidate if base_burn is not None else None
-                    block_img = render_block(grid, bx, by, self.doc.strokes_for_block(bx, by), base=base)
+                    block_img = render_resolved_block(
+                        grid, bx, by, self.doc.resolved_layers(bx, by), base=base
+                    )
                     for y in range(block_img.height):
                         for x in range(block_img.width):
                             full.set(brect.x0 + x, brect.y0 + y, block_img.get(x, y))

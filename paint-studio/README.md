@@ -24,7 +24,11 @@ python3 -m paintlab.demo run --root demo_run
 # 产出 PRINT_DEMO_REPORT.md 与各展览出图 PNG
 python3 -m paintlab.print_demo run --root demo_prints_run
 
-# 运行全部测试（52 个用例，含真实子进程演示与 HTTP 冒烟）
+# 运行区域校样 HTTP 演示：跨块分开调整逐像素断言 + 冲突整份不写入 + 重启续合，
+# 产出 PROOF_DEMO_REPORT.md、proof_demo_result.json 与关键 PNG
+python3 -m paintlab.proof_demo run --root demo_proofs_run   # 或 ./run_proof_demo.sh
+
+# 运行全部测试（88 个用例，含真实子进程演示与 HTTP 冒烟）
 python3 -m unittest discover -s tests -p "test_*.py"
 
 # 启动 HTTP API + 内置 Web 查看器
@@ -32,7 +36,7 @@ python3 -m paintlab serve --host 127.0.0.1 --port 8000
 # 浏览器打开 http://127.0.0.1:8000/
 ```
 
-也可以用 `./run_demo.sh`、`./run_print_demo.sh`、`./run_tests.sh`。
+也可以用 `./run_demo.sh`、`./run_print_demo.sh`、`./run_proof_demo.sh`、`./run_tests.sh`。
 
 演示输出目录 `demo_run/`：
 
@@ -123,7 +127,84 @@ PNG 做**逐像素全图比对**，覆盖：同一编号 `P-0001` 在 hall-a / h
 字节一致；印样操作对画布 / 烧录台零影响；画布变更与重置后印样不变；重启后
 原编号按当前名单出图。报告见 `demo_prints_run/PRINT_DEMO_REPORT.md`。
 
-## 4. 架构与状态机
+## 3.2 区域校样（Regional Proofs）
+
+公共画室的校对员可以先在几块区域试调颜料，再把整份校样**一次**合入正在编辑的
+原画。校样是“按块快照 + 按块试调 + 三方合并”的子系统，实现在
+`paintlab/proofs.py`（模型与合并引擎）与 `backend.py` 的校样编排中，
+持久化在 `state.json` 的 `proofs` 段（与文档 / 烧录状态同一原子快照）。
+
+| 题目要求 | 实现位置与保证 |
+| --- | --- |
+| 创建校样指定一个或多个图块，记录当时各块**已确认底图**与**可编辑笔迹** | `POST /api/proofs {blocks:[[bx,by],...]}` → `PaintBackend.create_proof`；每块保存 `ProofBlock.base_image`（最近已确认烧录候选图的块内有理快照，无则透明）与 `base_order` / 每笔 `base_visible` / `base_opacity`；可编辑集合 = 与块相交且未在该块 consumed 的笔迹，**全局隐藏的笔迹也收录**（`doc.resolved_layers` 取块实际状态） |
+| 按块调整可见性 / 不透明度（0–255 整数）/ 底→顶顺序 | `/api/proofs/<pid>/blocks/<bx>/<by>/strokes/<sid>/visibility|opacity`、`.../order {order:[ids]}`（必须是创建时集合的精确排列）、`.../strokes/<sid>/move`；所有调整只改校样对象，不碰文档 |
+| 预览叠在**当时的底图**上；隐藏笔迹也能参与校对 | `GET /api/proofs/<pid>/blocks/<bx>/<by>.png` 与 `?preview=1` 的 `preview_rgba8`；`render_resolved_block(grid,...,pb.preview_layers(doc),base=pb.base_image)`——底图是创建时快照，几何 / 颜色取笔迹不可变字段，故与后来原画编辑完全脱钩 |
+| 提交前不影响原画；同一笔跨块，校一块只改该块 | 校样状态按 `block_key` 隔离；合入前 `/api/blocks`、导出、烧录候选一律读 `CanvasDocument` 块状态，校样不在其中；合入也只写选中块的 `BlockLayerState` |
+| 合入以创建时为基准，保留原画与校样各自改动 | `proofs.plan_proof_merge` 纯计算三方计划，`PaintBackend.merge_proof` 持后端锁应用并一次 `save()`；冲突路径在任何写入前抛 `ProofConflictError` |
+| 每块每笔的可见性 / 不透明度分别比较：单边采纳；两边同值采纳一次；两边异值冲突 | `_merge_scalar` 四态（proof / original / both_same / base）；冲突原因含块、笔迹、属性与三个值 |
+| 创建时已有每对笔迹保留任一方改变的相对前后；都没改保持原关系 | 对 `base_order` 中每对求 base / proof `pb.order` / 原画当前块序三者的二元关系，按同样三方规则选合并方向，生成有向约束边 |
+| 后来在原画新增的笔迹保持合入时原画的相对前后 | 约束图节点为合入时块内全部活笔迹（创建集合 C ∪ 新增 N）；涉及 N 的每一对（含 N 与旧笔）直接取原画当前块序关系 |
+| 所有顺序关系要能同时成立，否则报告冲突；任一选中块冲突指出块和原因；整份不写入 | 约束图每对节点一条边，Kahn 拓扑 + DFS 找环，环时给出 `r → y → b` 式原因；多块原因汇总为 `conflicts:[{block_key,bx,by,reasons[]}]`，HTTP 409；后端不应用任何块、不 save，校样仍 `open` |
+| 成功后保留各块合入的笔迹状态，仍可继续编辑 | 每块写入 `doc.block_states[key] = BlockLayerState(order=合并拓扑序, visible/opacity=合并值)`；之后现有加笔 / 隐藏 / 改不透明度 / 移动 / 烧录照常，且全部走块实际状态 |
+| 新笔迹追加在它经过的各块上方 | `CanvasDocument.add_stroke` 同步把新 id append 到每个相交块的显式 `order`；无显式顺序的块派生自全局末尾，天然在顶 |
+| 原画全局隐藏 / 显示一笔，对仍可编辑的各块生效 | `CanvasDocument.set_visible` 改全局 `Stroke.visible` 并把值写入每个未冻结相交块的 `BlockLayerState.visible`（冻结块已在底图，跳过）；HTTP `POST /api/strokes/<id>/visibility` |
+| 全局移动一笔：每块内放到全局新序中离它最近且在该块仍可编辑的前一笔之后，无前笔则块最底；其他笔保持块内原序 | `CanvasDocument._propagate_global_move`：全局列表先移动，再按新全局序从近到远找 `anchor`，只在该块显式顺序中移除 / 插入被移动笔；无独立块序的块由全局过滤等价得到 |
+| 块查询、画布导出、之后烧录按各块实际笔迹状态工作 | `block_view` / `canvas_view` / `block_image` / `canvas_image` / `request_burn` 全部改走 `doc.resolved_layers` + `render_resolved_block` / `capture_block_candidate`；层 DTO 的 `order` 是块内下标，另附 `global_order` 与 `block_state` |
+| 所选块有待定烧录：不能创建 / 合入校样 | 创建时 `pending_burn_for(key)` 非空 → `BurnInProgressError`（409）；合入计划检查 `pending_keys` → 块冲突原因 |
+| 创建后该块确认过新烧录，即使底图一样也不能合入 | 每块记录 `base_burn_id`；合入时与 `confirmed_base_for(key).burn_id` 比较，不等即冲突（比回执身份，不比较像素） |
+| 烧录最终失败可继续合入；未选择块的待定 / 新确认烧录不阻塞 | 失败烧录不产生 confirmed 底图、`status=failed` 不在 pending 集合；守门只遍历校样选中的 `proof.blocks` 键 |
+| 用随后取得的烧录回执登记印样时保留所烧块当时的叠放顺序、不透明度、供稿归属 | `BurnState.layer_snapshots` 在发起烧录时按块实际层栈保存 `[{stroke_id,opacity,supplier}]`（随 state.json 持久化，丢回执重启对账后仍在）；`_layers_for_burn` 用快照而非当前可变值重建印样图层；`burn.included` 即当时底→顶顺序 |
+| 重启后可继续处理未合入校样，已合入内容保留 | `PaintBackend.load` 读 `proofs` 段与 `doc.block_states`；服务启动自动对账烧录后即可继续调整 / 合入；`tests/test_proofs.py` 含全新进程加载断言 |
+| 合入与编辑 / 烧录 / 查询并发等价于某个完整顺序；整画导出读不到半合入状态 | 所有后端方法共用 `threading.RLock`；合入在一次锁内完成全部块写入并只做一次原子 `state.json` replace；所有导出 / 查询都在同一把锁内渲染 |
+| 画布重置使旧校样失效 | `init_canvas` 重建文档 / 烧录并把所有 `open` 校样置 `invalidated(canvas_reset)`（记录保留可查，调整 / 合入返回 409）；印样库不受影响 |
+
+可复跑的 HTTP 操作示例（真实服务子进程 + 38 项断言 + 逐像素比对 + 重启）：
+
+```bash
+./run_proof_demo.sh                 # 产出 demo_proofs_run/PROOF_DEMO_REPORT.md
+python3 -m paintlab.proof_demo run --root /tmp/my-proof-demo
+```
+
+演示的两个核对场景与题目结尾要求一一对应：场景 `separate` 用跨两块的红笔验证
+“一笔在两个块上的效果可以分开调整”（左 α64 + 换序、右隐藏，预览像素独立核算，
+合入后导出与预览字节一致，重启后续合 `PR-0002`）；场景 `conflict` 用不透明度
+双边异值 + 顺序环验证“有冲突时整份校样都没有写入”（409 逐块原因、画布 JSON
+与 PNG 前后字节一致、校样仍 open、改齐后才成功）。
+
+### 区域校样 HTTP 速览
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/api/proofs` | 创建校样 `{blocks:[[bx,by],...]}`（也接受 `"bx,by"` 字符串 / `{bx,by}`）；选中块有待定烧录 → 409；返回 `PR-0001…` 详情（含每块底图摘要、`base_order`、`order` 与每层基准 / 工作值） |
+| GET | `/api/proofs` | 校样摘要列表（状态 / 块 / 层数 / 顺序） |
+| GET | `/api/proofs/<pid>` | 校样详情；`?preview=1` 时每块附 `preview_rgba8` |
+| GET | `/api/proofs/<pid>/blocks/<bx>/<by>.png?matte=white\|black\|none` | 校样块预览 PNG（校样状态叠创建时底图） |
+| POST | `/api/proofs/<pid>/blocks/<bx>/<by>/strokes/<sid>/visibility` | `{visible:bool}` 按块显隐 |
+| POST | `/api/proofs/<pid>/blocks/<bx>/<by>/strokes/<sid>/opacity` | `{opacity:0..255}` 按块不透明度（整数） |
+| POST | `/api/proofs/<pid>/blocks/<bx>/<by>/order` | `{order:[sid,…]}` 整体设置块内底→顶顺序（精确排列） |
+| POST | `/api/proofs/<pid>/blocks/<bx>/<by>/strokes/<sid>/move` | `{index:n}` 或 `{after_id:sid\|null}` 块内移动 |
+| POST | `/api/proofs/<pid>/merge` | 三方合入；成功 `{ok,proof,applied}`；冲突 **409** `{error,status:409,conflicts:[{block_key,bx,by,reasons:[…]}]}`，原画零写入 |
+| POST | `/api/proofs/<pid>/discard` | 丢弃校样（置 `discarded`） |
+| POST | `/api/strokes/<id>/opacity` | 原画侧全局改不透明度 `{opacity:0..255}`，传播到该笔仍可编辑的各块（三方合并需要原画侧的不透明度改动入口） |
+
+冲突响应示例（`conflict` 场景真实输出）：
+
+```json
+{
+  "status": 409,
+  "conflicts": [
+    {"block_key": "0,0", "bx": 0, "by": 0, "reasons": [
+      "笔迹 r 的不透明度冲突：创建校样时为 128；校样改成 90，原画改成 200，两边改成不同值",
+      "合并后的顺序关系无法同时成立（约束图存在循环）：r → y → b；请调整校样顺序或原画顺序后再合入"
+    ]}
+  ]
+}
+```
+
+完整 curl 走查见 `demo_proofs_run/PROOF_DEMO_REPORT.md` 的 “关键 curl 示例”
+一节（由演示脚本生成），也可直接运行上面的演示脚本观察全部请求与断言。
+
+
 
 ```
 paintlab/
@@ -131,21 +212,29 @@ paintlab/
   geometry.py    Rect（半开整点矩形）、BlockGrid（分块/跨块枚举/边缘残块）
   image.py       RationalImage（有理数像素缓冲、盖印、digest、JSON 载荷、PNG 编码/解码）
   model.py       Stroke（有序 rects + 整数色/不透明度 + seq + visible + consumed{block:burn} + supplier）
-                 CanvasDocument（全局 z 序、增/移/隐藏、持久化 DTO）
-  composite.py    render_block / capture_burn_candidate（烧录快照与参与集合）
+                 CanvasDocument（全局 z 序、增/移/隐藏/改不透明度、持久化 DTO）
+                 BlockLayerState / ResolvedLayer（各块实际顺序与块级可见性/不透明度覆盖、
+                 全局移动的“最近可编辑前一笔”块传播规则）
+  composite.py   render_block / render_resolved_block / capture_burn_candidate /
+                 capture_block_candidate（按块实际状态的烧录快照 + 图层时序快照）
   station.py     BurnStation（独立磁盘、唯一记录、幂等重放、重启加载、线程锁）
                  SimulatedBurnDevice（脚本化成功/故障）
                  LossyStationLink + PacketLost（丢包注入）
-  backend.py     PaintBackend：原子 state.json、request_burn、_confirm、recover_pending、
-                 block_view/canvas_view、PNG 导出；BurnState/Receipt/RecoveryItem；
-                 印样登记（底图链展开）与按展览过滤出图的编排
+  backend.py     PaintBackend：原子 state.json（doc + burns + proofs）、request_burn、
+                 _confirm、recover_pending、block_view/canvas_view、PNG 导出；
+                 区域校样创建/调整/预览/合入编排（锁内原子三方合并）；
+                 印样登记（底图链 + 烧录时刻图层快照）与按展览过滤出图
+  proofs.py      Proof/ProofBlock/ProofLayer（校样快照与按块工作状态、序列化）、
+                 plan_proof_merge（属性三方合并 + 成对顺序合并 + 环检测拓扑）、
+                 ProofConflictError（逐块冲突原因）
   prints.py      PrintLibrary：印样/拼版登记、展览供稿名单、过滤渲染、prints.json 独立持久化
-  api.py         stdlib ThreadingHTTPServer JSON API + 静态查看器
+  api.py         stdlib ThreadingHTTPServer JSON API + 静态查看器（含 /api/proofs/* 路由）
   demo.py        双场景子进程重启演示与 Markdown 报告
   print_demo.py  印样库 HTTP 演示（真实服务子进程 + 重启 + 逐像素断言）
-  cli.py         `serve` / `demo` / `print-demo` / `selftest`
+  proof_demo.py  区域校样 HTTP 演示（跨块分开调整 + 冲突整份不写入 + 重启续合 + 报告）
+  cli.py         `serve` / `demo` / `print-demo` / `proof-demo` / `selftest`
 web/             单页查看器（index.html + app.js + styles.css）
-tests/           52 个 unittest
+tests/           88 个 unittest（含 test_proofs.py 35 例与 test_proof_demo_subprocess.py）
 ```
 
 烧录状态机（后端 `BurnState.status`）：
@@ -180,8 +269,18 @@ tests/           52 个 unittest
 | GET | `/api/canvas` | 画布配置、`z_order`、笔迹（含 consumed）、烧录摘要、各块状态 |
 | PUT/POST | `/api/canvas` | 初始化/重置 `{width,height,block_size}` |
 | POST | `/api/strokes` | 提交笔迹 `{id?,rects:[[x0,y0,x1,y1],...],color:[r,g,b],opacity:0-255,visible?,supplier?}`（`supplier` 为供稿编号，缺省画室自有） |
-| POST | `/api/strokes/<id>/move` | 重排 `{index}` 或 `{after_id}` |
-| POST | `/api/strokes/<id>/visibility` | `{visible:true/false}` 隐藏/显示 |
+| POST | `/api/strokes/<id>/move` | 重排 `{index}` 或 `{after_id}`（全局 z 序；并按“最近可编辑前一笔”规则传播到各块实际顺序） |
+| POST | `/api/strokes/<id>/visibility` | `{visible:true/false}` 全局隐藏/显示，对仍可编辑的各块生效 |
+| POST | `/api/strokes/<id>/opacity` | `{opacity:0-255}` 全局改不透明度，传播到该笔仍可编辑的各块（区域校样三方合并的原画侧入口） |
+| POST | `/api/proofs` | 创建区域校样 `{blocks:[[bx,by],...]}` → `PR-0001…` 快照所选块底图与可编辑笔迹；所选块有待定烧录 → 409 |
+| GET | `/api/proofs`、`/api/proofs/<pid>` | 校样摘要列表 / 详情（`?preview=1` 附各块 `preview_rgba8`） |
+| GET | `/api/proofs/<pid>/blocks/<bx>/<by>.png?matte=white\|black\|none` | 校样块预览 PNG（校样状态叠创建时底图） |
+| POST | `/api/proofs/<pid>/blocks/<bx>/<by>/strokes/<sid>/visibility` | 按块调整校样笔迹可见性 `{visible}`（只影响该块校样） |
+| POST | `/api/proofs/<pid>/blocks/<bx>/<by>/strokes/<sid>/opacity` | 按块调整校样笔迹不透明度 `{opacity:0-255}` |
+| POST | `/api/proofs/<pid>/blocks/<bx>/<by>/order` | 按块设置底→顶顺序 `{order:[sid,...]}`（创建集合的精确排列） |
+| POST | `/api/proofs/<pid>/blocks/<bx>/<by>/strokes/<sid>/move` | 按块移动校样笔迹 `{index}` 或 `{after_id}` |
+| POST | `/api/proofs/<pid>/merge` | 合入校样：成功返回 `{ok,proof,applied}`；任一选中块冲突 → 409 `{conflicts:[{block_key,bx,by,reasons}]}`，整份不写入 |
+| POST | `/api/proofs/<pid>/discard` | 丢弃校样 |
 | GET | `/api/blocks/<bx>/<by>?rational=1` | 块查询视图（含 confirmed_base / pending / layers 标记 / live 整数预览；`rational=1` 附有理数载荷） |
 | GET | `/api/blocks` | 全部块视图 |
 | POST | `/api/blocks/<bx>/<by>/burn` | 发起烧录，`{burn_id?, fault?}`；`fault` 可取 `none`（默认直达）、`drop_success`（提交后丢成功回执）、`drop_failure`（设备故障且丢失败回包）、`device_fail`（仅设备故障） |
@@ -234,13 +333,42 @@ curl -o p1-hall-a.png 'localhost:8000/api/exhibitions/hall-a/prints/P-0001.png'
 curl -o p2-hall-b.png 'localhost:8000/api/exhibitions/hall-b/prints/P-0002.png'
 ```
 
+区域校样 curl 示例（完整可运行版本由 `./run_proof_demo.sh` 驱动并逐像素断言）：
+
+```bash
+# 跨两块的红笔 + 左蓝 + 右绿（画布 16x8、block=8）
+curl -s -X PUT localhost:8000/api/canvas -H 'Content-Type: application/json' \
+  -d '{"width":16,"height":8,"block_size":8}'
+curl -s -X POST localhost:8000/api/strokes -H 'Content-Type: application/json' \
+  -d '{"id":"red","rects":[[2,2,14,6]],"color":[214,39,40],"opacity":128}'
+curl -s -X POST localhost:8000/api/strokes -H 'Content-Type: application/json' \
+  -d '{"id":"blue","rects":[[1,3,7,5]],"color":[37,99,235],"opacity":160}'
+curl -s -X POST localhost:8000/api/strokes -H 'Content-Type: application/json' \
+  -d '{"id":"green","rects":[[9,2,15,6]],"color":[40,160,60],"opacity":200}'
+
+# 创建选两块的校样；左块把红降到 64 并换到蓝之上，右块隐藏红
+PID=$(curl -s -X POST localhost:8000/api/proofs -H 'Content-Type: application/json' \
+  -d '{"blocks":[[0,0],[1,0]]}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["proof_id"])')
+curl -s -X POST localhost:8000/api/proofs/$PID/blocks/0/0/strokes/red/opacity \
+  -H 'Content-Type: application/json' -d '{"opacity":64}'
+curl -s -X POST localhost:8000/api/proofs/$PID/blocks/0/0/order \
+  -H 'Content-Type: application/json' -d '{"order":["blue","red"]}'
+curl -s -X POST localhost:8000/api/proofs/$PID/blocks/1/0/strokes/red/visibility \
+  -H 'Content-Type: application/json' -d '{"visible":false}'
+curl -o left-proof.png  "localhost:8000/api/proofs/$PID/blocks/0/0.png?matte=none"
+curl -o right-proof.png "localhost:8000/api/proofs/$PID/blocks/1/0.png?matte=none"
+
+# 一次合入；冲突时 HTTP 409 且整份不写入（响应含 conflicts 块级原因）
+curl -s -X POST localhost:8000/api/proofs/$PID/merge | python3 -m json.tool
+```
+
 > 真实部署时，`LossyStationLink` 只是故障注入；正常链路直连 `BurnStation`（可把它换成
 > HTTP/gRPC 客户端，只要保留 `submit(BurnRequest)->StationRecord` 与
 > `read_record(burn_id)->StationRecord|None` 两个语义和 `burn_id` 幂等约定）。
 
 ## 6. 测试覆盖
 
-`tests/` 共 52 个用例：
+`tests/` 共 88 个用例：
 
 - `test_rational.py`：预乘公式、.5 四舍五入、两次半透明叠色的精确分数、顺序敏感性；
 - `test_geometry.py`：矩形校验/求交、分块跨切、边缘残块；
@@ -252,7 +380,15 @@ curl -o p2-hall-b.png 'localhost:8000/api/exhibitions/hall-b/prints/P-0002.png'
   画布变更/重置后印样不变、遮盖层抽掉后下方颜料精确显露、画室自有恒可用、拼版偏移/裁剪/
   重复引用/嵌套、渲染时刻过滤（撤回期间新建拼版恢复后显色）、一次出图一份名单快照、
   重启持久化、对画布与烧录台的字节级隔离、参数校验、PNG 编解码往返、HTTP 全链路；
-- `test_demo_subprocess.py`：以子进程跑完整 `paintlab.demo run` 并校验报告、断言与磁盘记录。
+- `test_demo_subprocess.py`：以子进程跑完整 `paintlab.demo run` 并校验报告、断言与磁盘记录；
+- `test_proofs.py`（35 例）：区域校样——快照含隐藏笔与当时底图、按块可见性/不透明度/顺序
+  调整与独立像素预览、合入前三方属性合并四态、成对顺序三方合并与循环冲突（含环原因）、
+  新笔迹位置、全局显隐/改不透明度/全局移动的块传播最近锚点规则、烧录四门控
+  （待定拒建/拒合、创建后新确认失效、失败可合、未选块不阻塞）、印样登记保留烧录时刻
+  顺序/不透明度/供稿（含丢回执重启对账）、重启持久化未合校样与已合块状态、重置失效、
+  六线程并发合入/编辑/导出无损坏、HTTP 全链路与 409 conflicts 结构；
+- `test_proof_demo_subprocess.py`：以子进程跑完整 `paintlab.proof_demo run`，校验
+  `PROOF_DEMO_REPORT.md`、38 项断言全过与关键 PNG / state.json 产物。
 
 ## 7. 设计边界与说明
 
@@ -261,6 +397,15 @@ curl -o p2-hall-b.png 'localhost:8000/api/exhibitions/hall-b/prints/P-0002.png'
 - **同块并发烧录**：同一时刻每个块最多一个 `pending` 烧录；不同块互不阻塞。需要连续多次烧同一块时，
   等前一次收敛（确认或失败）后再发起；确认后的新烧录会把最新整图（含上一层底）再次快照成新底。
 - **笔迹不可删除、可隐藏/重排**：题目只要求重排与隐藏；模型保留全部笔迹与 seq 以支撑顺序不变量。
+- **全局 z 序与块实际顺序并存**：`CanvasDocument.strokes` 的全局列表仍是全局移动 / 画布总览的
+  唯一全局顺序，旧测试与直接使用模型的代码语义不变；`CanvasDocument.block_states[key]` 保存
+  校样合入后该块独立的底→顶顺序与块级可见性 / 不透明度覆盖，缺省（`order` 为空）时块顺序
+  派生自全局 z 序过滤。块查询、整画导出、烧录候选一律走 `resolved_layers()`，因此同一跨块笔
+  迹在不同块可以有不同状态；全局显隐 / 改不透明度 / 移动按题目规则传播到每个仍可编辑的块。
+- **校样合入是纯函数计划 + 单锁原子提交**：`plan_proof_merge` 不修改状态，冲突（属性异值、
+  顺序环、烧录守门）一次性汇总到每个选中块；只有全部块可合并时才在 `PaintBackend.merge_proof`
+  的同一把锁内写入所有块状态并落盘一次，失败路径零写入。校样记录本身保留为 `open/merged/
+  invalidated/discarded` 四种状态与合入摘要，便于重启后继续处理与审计。
 - **“重启”的演示粒度**：演示用独立 Python 子进程分别执行 phase 与 recover，后端状态与烧录台记录
   都是真实磁盘文件；HTTP 服务启动时也会自动调用一次 `recover_pending()`。
 - 时间戳使用 UTC ISO-8601；记录号含单调序号与随机后缀，摘要为规范化有理数 JSON 的 SHA-256。

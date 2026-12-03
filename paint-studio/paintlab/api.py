@@ -10,9 +10,19 @@
 * ``GET  /api/health``
 * ``GET  /api/canvas``                 画布 + 笔迹 z 序 + 烧录摘要 + 块状态
 * ``PUT  /api/canvas``                 初始化 / 重置画布 ``{width,height,block_size}``
-* ``POST /api/strokes``                提交笔迹 ``{id?,rects,color,opacity,visible?}``
-* ``POST /api/strokes/<id>/move``       重排 ``{index}`` 或 ``{after_id}``
-* ``POST /api/strokes/<id>/visibility`` 隐藏/显示 ``{visible}``
+* ``POST /api/strokes``                提交笔迹 ``{id?,rects,color,opacity,visible?,supplier?}``
+* ``POST /api/strokes/<id>/move``       重排 ``{index}`` 或 ``{after_id}``（全局移动，按规则传播到各块）
+* ``POST /api/strokes/<id>/visibility`` 隐藏/显示 ``{visible}``（全局，对仍可编辑的各块生效）
+* ``POST /api/strokes/<id>/opacity``   全局修改不透明度 ``{opacity:0-255}``（传播到仍可编辑的各块）
+* ``POST /api/proofs``                   创建区域校样 ``{blocks:[[bx,by],...]}``（快照各块底图+可编辑笔迹）
+* ``GET  /api/proofs`` / ``GET /api/proofs/<pid>[?preview=1]``  校样列表 / 详情
+* ``GET  /api/proofs/<pid>/blocks/<bx>/<by>.png?matte=...``     校样块预览（校样状态叠创建时底图）
+* ``POST /api/proofs/<pid>/blocks/<bx>/<by>/strokes/<sid>/visibility``  按块调整可见性
+* ``POST /api/proofs/<pid>/blocks/<bx>/<by>/strokes/<sid>/opacity``      按块调整不透明度 0–255
+* ``POST /api/proofs/<pid>/blocks/<bx>/<by>/order``          按块整体设置底→顶顺序 ``{order:[ids]}``
+* ``POST /api/proofs/<pid>/blocks/<bx>/<by>/strokes/<sid>/move``  按块移动 ``{index}`` 或 ``{after_id}``
+* ``POST /api/proofs/<pid>/merge``       三方合并；任一选中块冲突 → 409 ``{conflicts:[{block_key,reasons}]}`` 且整份不写入
+* ``POST /api/proofs/<pid>/discard``     丢弃校样
 * ``GET  /api/blocks/<bx>/<by>``       块查询视图（``?rational=1`` 带有理载荷）
 * ``GET  /api/blocks``                  全部块视图
 * ``POST /api/blocks/<bx>/<by>/burn``  发起烧录（可选 ``fault`` 注入丢包/设备故障）
@@ -44,6 +54,11 @@ from .backend import (
     BurnInProgressError,
     PaintBackend,
     PaintBackendError,
+)
+from .proofs import (
+    ProofConflictError,
+    ProofNotFoundError,
+    ProofStateError,
 )
 from .prints import BurnNotConfirmedError, PrintLibraryError, PrintNotFoundError
 from .station import BurnStation, LossyStationLink, SimulatedBurnDevice
@@ -134,6 +149,10 @@ def build_server(
                     if burn is None:
                         return self._send_error_json(404, f"未知 burn: {bid}")
                     return self._send_json(burn.to_dict())
+                if path == "/api/proofs":
+                    return self._send_json(backend.proof_list_view())
+                if path.startswith("/api/proofs/"):
+                    return self._handle_proof_get(path)
                 if path == "/api/prints":
                     return self._send_json({"prints": [backend.print_view(p.print_id) for p in backend.list_prints()]})
                 if path.startswith("/api/prints/"):
@@ -148,6 +167,12 @@ def build_server(
                 return self._send_error_json(ex.status, str(exc))
             except PrintNotFoundError as exc:
                 return self._send_error_json(404, str(exc))
+            except ProofNotFoundError as exc:
+                return self._send_error_json(404, str(exc))
+            except ProofConflictError as exc:
+                return self._send_proof_conflict(exc)
+            except ProofStateError as exc:
+                return self._send_error_json(409, str(exc))
             except (KeyError, IndexError) as exc:
                 return self._send_error_json(404, f"资源不存在: {exc}")
             except ValueError as exc:
@@ -190,6 +215,18 @@ def build_server(
                     sid = path.split("/")[3]
                     stroke = backend.set_visible(sid, bool(body.get("visible", True)))
                     return self._send_json(stroke.to_dict())
+                if path.startswith("/api/strokes/") and path.endswith("/opacity"):
+                    sid = path.split("/")[3]
+                    stroke = backend.set_stroke_opacity(sid, int(body["opacity"]))
+                    return self._send_json(stroke.to_dict())
+                if path == "/api/proofs":
+                    blocks = body.get("blocks", body.get("block_keys"))
+                    proof = backend.create_proof(blocks)
+                    return self._send_json(
+                        backend.proof_view(proof.proof_id), status=HTTPStatus.CREATED
+                    )
+                if path.startswith("/api/proofs/"):
+                    return self._handle_proof_post(path, body)
                 if path.startswith("/api/blocks/") and "/burn" in path:
                     return self._handle_burn_post(path, body)
                 if path == "/api/recover":
@@ -219,6 +256,12 @@ def build_server(
                 return self._send_error_json(ex.status, str(exc))
             except PrintNotFoundError as exc:
                 return self._send_error_json(404, str(exc))
+            except ProofNotFoundError as exc:
+                return self._send_error_json(404, str(exc))
+            except ProofConflictError as exc:
+                return self._send_proof_conflict(exc)
+            except ProofStateError as exc:
+                return self._send_error_json(409, str(exc))
             except BurnNotConfirmedError as exc:
                 return self._send_error_json(409, str(exc))
             except PrintLibraryError as exc:
@@ -313,6 +356,86 @@ def build_server(
                     }
                 )
             return self._send_error_json(404, f"未知路由: GET {path}")
+
+        def _send_proof_conflict(self, exc: ProofConflictError) -> None:
+            self._send_json(
+                {"error": str(exc), "status": 409, "conflicts": exc.conflicts},
+                status=HTTPStatus.CONFLICT,
+            )
+
+        def _handle_proof_get(self, path: str) -> None:
+            # /api/proofs/<pid>                校样详情（?preview=1 附预览 rgba8）
+            # /api/proofs/<pid>/blocks/<bx>/<by>.png  校样块预览 PNG
+            parts = [p for p in path.split("/") if p]
+            if len(parts) == 3:
+                pid = unquote(parts[2])
+                with_preview = self._query().get("preview") in ("1", "true", "yes")
+                self._send_json(backend.proof_view(pid, with_preview=with_preview))
+                return
+            if len(parts) == 6 and parts[3] == "blocks" and parts[5].endswith(".png"):
+                pid = unquote(parts[2])
+                bx = int(parts[4])
+                by = int(parts[5][: -len(".png")])
+                png = backend.proof_preview_png_bytes(
+                    pid, bx, by, matte=self._matte_from_query()
+                )
+                self._send_bytes(png, "image/png")
+                return
+            return self._send_error_json(404, f"未知校样路由: GET {path}")
+
+        def _handle_proof_post(self, path: str, body: dict) -> None:
+            # /api/proofs/<pid>/merge
+            # /api/proofs/<pid>/discard
+            # /api/proofs/<pid>/blocks/<bx>/<by>/order
+            # /api/proofs/<pid>/blocks/<bx>/<by>/strokes/<sid>/visibility|opacity|move
+            parts = [p for p in path.split("/") if p]
+            pid = unquote(parts[2])
+            if len(parts) == 4 and parts[3] == "merge":
+                proof, applied = backend.merge_proof(pid)
+                self._send_json(
+                    {
+                        "ok": True,
+                        "proof": backend.proof_view(proof.proof_id),
+                        "applied": applied,
+                    }
+                )
+                return
+            if len(parts) == 4 and parts[3] == "discard":
+                proof = backend.discard_proof(pid)
+                self._send_json(backend.proof_view(proof.proof_id))
+                return
+            if len(parts) >= 6 and parts[3] == "blocks":
+                bx, by = int(parts[4]), int(parts[5])
+                rest = parts[6:]
+                if rest == ["order"]:
+                    backend.set_proof_order(pid, bx, by, body.get("order"))
+                    self._send_json(backend.proof_view(pid))
+                    return
+                if len(rest) == 3 and rest[0] == "strokes":
+                    sid = unquote(rest[1])
+                    action = rest[2]
+                    if action == "visibility":
+                        backend.update_proof_visibility(
+                            pid, bx, by, sid, bool(body.get("visible", True))
+                        )
+                    elif action == "opacity":
+                        backend.update_proof_opacity(
+                            pid, bx, by, sid, int(body["opacity"])
+                        )
+                    elif action == "move":
+                        if "index" in body:
+                            backend.move_proof_layer(pid, bx, by, sid, index=int(body["index"]))
+                        elif "after_id" in body:
+                            backend.move_proof_layer(
+                                pid, bx, by, sid, after_id=body["after_id"]
+                            )
+                        else:
+                            backend.move_proof_layer(pid, bx, by, sid)
+                    else:
+                        raise ValueError(f"未知校样笔迹动作: {action}")
+                    self._send_json(backend.proof_view(pid))
+                    return
+            return self._send_error_json(404, f"未知校样路由: POST {path}")
 
         def _handle_burn_post(self, path: str, body: dict) -> None:
             # /api/blocks/<bx>/<by>/burn

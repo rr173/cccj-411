@@ -21,7 +21,56 @@ import itertools
 from dataclasses import dataclass, field
 from typing import Any
 
-from .geometry import Rect, BlockGrid, block_key
+from .geometry import Rect, BlockGrid, block_key, parse_block_key
+
+
+@dataclass
+class ResolvedLayer:
+    """某一块在某一时刻实际参与合成的笔迹层。
+
+    ``stroke`` 是全局笔迹（几何 / 颜色不可变）；``visible`` / ``opacity``
+    是**该块实际生效**的值——可能来自块级覆盖（区域校样合入），缺省回退到
+    笔迹自身的全局 ``visible`` / ``opacity``。
+    """
+
+    stroke: "Stroke"
+    visible: bool
+    opacity: int
+
+
+@dataclass
+class BlockLayerState:
+    """一个块的“实际笔迹状态”：块内从底到顶的顺序与块级属性覆盖。
+
+    * ``order`` 为块内活笔迹 id 的底→顶序列。为空（或缺省）时，块顺序
+      派生自文档全局 z 序按块过滤——这是所有旧存档 / 未做过校样合入的块
+      的默认形态；区域校样合入后这里会写入该块独立的合并顺序，于是同一条
+      跨块笔迹可以在不同块拥有不同的前后关系。
+    * ``visible`` / ``opacity`` 是 ``stroke_id -> 块内生效值`` 的覆盖表；
+      表中没有的笔迹回退到 :attr:`Stroke.visible` / :attr:`Stroke.opacity`。
+    """
+
+    key: str
+    order: list[str] = field(default_factory=list)
+    visible: dict[str, bool] = field(default_factory=dict)
+    opacity: dict[str, int] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "key": self.key,
+            "order": list(self.order),
+            "visible": {k: bool(v) for k, v in self.visible.items()},
+            "opacity": {k: int(v) for k, v in self.opacity.items()},
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "BlockLayerState":
+        return cls(
+            key=str(data["key"]),
+            order=[str(x) for x in data.get("order", [])],
+            visible={str(k): bool(v) for k, v in data.get("visible", {}).items()},
+            opacity={str(k): int(v) for k, v in data.get("opacity", {}).items()},
+        )
 
 
 @dataclass
@@ -99,6 +148,9 @@ class CanvasDocument:
         self.strokes: list[Stroke] = []
         self._seq_counter = itertools.count(0)
         self._stroke_number = 0
+        #: block_key -> 块实际笔迹状态（校样合入后可能与全局 z 序不同）。
+        #: 未出现的块一律按全局 z 序过滤、回退笔迹全局属性渲染。
+        self.block_states: dict[str, BlockLayerState] = {}
 
     # ------------------------------------------------------------------ #
     # 构造 / 持久化
@@ -111,6 +163,9 @@ class CanvasDocument:
             "seq_counter": self._next_seq_value(),
             "stroke_number": self._stroke_number,
             "strokes": [s.to_dict() for s in self.strokes],
+            "block_states": [
+                self.block_states[k].to_dict() for k in sorted(self.block_states)
+            ],
         }
 
     def _next_seq_value(self) -> int:
@@ -126,6 +181,9 @@ class CanvasDocument:
         doc._stroke_number = int(data.get("stroke_number", len(doc.strokes)))
         max_seq = max((s.seq for s in doc.strokes), default=-1)
         doc._seq_counter = itertools.count(max_seq + 1)
+        for bs_data in data.get("block_states", []):
+            bs = BlockLayerState.from_dict(bs_data)
+            doc.block_states[bs.key] = bs
         return doc
 
     # ------------------------------------------------------------------ #
@@ -169,6 +227,69 @@ class CanvasDocument:
             if s.intersects_block(self.grid, bx, by):
                 result.append(s)
         return result
+
+    # ------------------------------------------------------------------ #
+    # 块实际状态（区域校样合入后的块级顺序 / 属性）
+    # ------------------------------------------------------------------ #
+
+    def block_state(self, key: str, *, create: bool = False) -> BlockLayerState | None:
+        bs = self.block_states.get(key)
+        if bs is None and create:
+            bs = BlockLayerState(key=key)
+            self.block_states[key] = bs
+        return bs
+
+    def effective_visible(self, stroke: Stroke, key: str) -> bool:
+        bs = self.block_states.get(key)
+        if bs is not None and stroke.id in bs.visible:
+            return bool(bs.visible[stroke.id])
+        return bool(stroke.visible)
+
+    def effective_opacity(self, stroke: Stroke, key: str) -> int:
+        bs = self.block_states.get(key)
+        if bs is not None and stroke.id in bs.opacity:
+            return int(bs.opacity[stroke.id])
+        return int(stroke.opacity)
+
+    def resolved_layers(self, bx: int, by: int) -> list[ResolvedLayer]:
+        """返回某块**实际**的合成层栈（底→顶），含块级可见性 / 不透明度。
+
+        顺序优先取该块自己的 ``BlockLayerState.order``（校样合入后可能与
+        全局 z 序不同）；缺失 / 陈旧的 id 会被过滤或补到末尾，保证返回的
+        笔迹集合与 :meth:`strokes_for_block` 完全一致。没有块级顺序时直接
+        按全局 z 序过滤——这是旧行为，已有测试与烧录语义保持不变。
+        """
+        key = block_key(bx, by)
+        candidates = self.strokes_for_block(bx, by)  # 全局 z 序、排除该块冻结
+        bs = self.block_states.get(key)
+        if bs is None or not bs.order:
+            ordered = candidates
+        else:
+            by_id = {s.id: s for s in candidates}
+            ordered_ids: list[str] = []
+            seen: set[str] = set()
+            for sid in bs.order:
+                if sid in by_id and sid not in seen:
+                    ordered_ids.append(sid)
+                    seen.add(sid)
+            # 防御性补齐：任何与块相交且未冻结、但块顺序里漏掉的笔迹
+            # （例如旧存档 / 直接改模型）按全局顺序接到末尾。
+            for s in candidates:
+                if s.id not in seen:
+                    ordered_ids.append(s.id)
+                    seen.add(s.id)
+            ordered = [by_id[sid] for sid in ordered_ids]
+        return [
+            ResolvedLayer(
+                stroke=s,
+                visible=self.effective_visible(s, key),
+                opacity=self.effective_opacity(s, key),
+            )
+            for s in ordered
+        ]
+
+    def resolved_order_ids(self, bx: int, by: int) -> list[str]:
+        return [layer.stroke.id for layer in self.resolved_layers(bx, by)]
 
     # ------------------------------------------------------------------ #
     # 变更
@@ -218,35 +339,110 @@ class CanvasDocument:
             supplier=supplier,
         )
         self.strokes.append(stroke)
+        # 新笔迹追加在它经过的**每一个块**的最上方：已有独立块顺序的块
+        # 显式追加；没有块顺序的块派生自全局 z 序，而新笔迹已在全局末尾。
+        for key in stroke.block_keys(self.grid):
+            bs = self.block_states.get(key)
+            if bs is not None and stroke.id not in bs.order:
+                bs.order.append(stroke.id)
         return stroke
 
     def move_stroke(self, stroke_id: str, target_index: int) -> Stroke:
         """把笔迹移动到 z 序的目标下标（0 = 最底，len-1 = 最顶）。
 
         已在某块冻结只影响该块合成时是否跳过；全局重排始终允许，
-        因为同一条笔迹可能仍在其它未烧块上作为活层。
+        因为同一条笔迹可能仍在其它未烧块上作为活层。全局移动还会按
+        :meth:`_propagate_global_move` 的规则传播到每个仍可编辑的块。
         """
         i = self.index_of(stroke_id)
         if not (0 <= target_index < len(self.strokes)):
             raise IndexError(f"目标顺序下标越界: {target_index}")
+        old_global = self.z_order_ids()
         stroke = self.strokes.pop(i)
         self.strokes.insert(target_index, stroke)
+        self._propagate_global_move(stroke, old_global)
         return stroke
 
     def move_stroke_after(self, stroke_id: str, after_id: str | None) -> Stroke:
         """把笔迹移动到 ``after_id`` 之后；``after_id=None`` 表示移到最底。"""
         stroke = self.get(stroke_id)
+        old_global = self.z_order_ids()
         self.strokes.remove(stroke)
         if after_id is None:
             self.strokes.insert(0, stroke)
         else:
             self.strokes.index(self.get(after_id))
             self.strokes.insert(self.strokes.index(self.get(after_id)) + 1, stroke)
+        self._propagate_global_move(stroke, old_global)
         return stroke
 
+    def _propagate_global_move(self, stroke: Stroke, old_global_ids: list[str]) -> None:
+        """全局移动一笔后，把移动按题目规则落实到它仍可编辑的每个块。
+
+        对每个块：在**全局新顺序**里找位于该笔之前、离它最近且在该块
+        仍可编辑的前一笔 ``anchor``；把该笔放到块内 ``anchor`` 之后；
+        没有这样的前一笔就放到块最底层。块内其它笔迹保持彼此原有顺序。
+
+        没有独立块顺序（``BlockLayerState.order`` 为空）的块，其顺序本来
+        就派生自全局 z 序过滤，全局移动后的过滤结果与本规则等价，无需物化。
+        """
+        new_global = self.z_order_ids()
+        try:
+            new_pos = new_global.index(stroke.id)
+        except ValueError:
+            return
+        # 全局新顺序中 S 之前的笔迹，按“离 S 最近 → 最远”排列。
+        preceding_nearest_first = list(reversed(new_global[:new_pos]))
+        for key in stroke.block_keys(self.grid):
+            if stroke.is_frozen_in(key):
+                continue  # 该块已把此笔烤入底图，不再有块内活层
+            bs = self.block_states.get(key)
+            if bs is None or not bs.order:
+                # 派生块顺序：过滤新全局序即满足“最近前一笔”规则。
+                continue
+            bx, by = parse_block_key(key)
+            editable = {s.id for s in self.strokes_for_block(bx, by)}
+            anchor: str | None = None
+            for pid in preceding_nearest_first:
+                if pid in editable:
+                    anchor = pid
+                    break
+            if stroke.id in bs.order:
+                bs.order.remove(stroke.id)
+            if anchor is None:
+                bs.order.insert(0, stroke.id)  # 块最底层
+            elif anchor in bs.order:
+                bs.order.insert(bs.order.index(anchor) + 1, stroke.id)
+            else:
+                # 防御：anchor 是该块可编辑笔迹却不在显式顺序里（异常存档），
+                # 先按解析顺序补齐 anchor，再把 S 放在它之后。
+                bs.order.append(anchor)
+                bs.order.insert(bs.order.index(anchor) + 1, stroke.id)
+
     def set_visible(self, stroke_id: str, visible: bool) -> Stroke:
+        """全局隐藏 / 显示一笔，并对它**仍可编辑的各块**生效。"""
         stroke = self.get(stroke_id)
         stroke.visible = bool(visible)
+        for key in stroke.block_keys(self.grid):
+            if stroke.is_frozen_in(key):
+                continue  # 已在该块烧入底图，全局显隐不影响底图
+            bs = self.block_state(key, create=True)
+            bs.visible[stroke.id] = stroke.visible
+        return stroke
+
+    def set_opacity(self, stroke_id: str, opacity: int) -> Stroke:
+        """全局修改一笔的整数不透明度（0–255），并传播到仍可编辑的各块。"""
+        if isinstance(opacity, bool) or not isinstance(opacity, int):
+            raise TypeError(f"不透明度必须是整数，得到 {type(opacity)!r}")
+        if not (0 <= opacity <= 255):
+            raise ValueError(f"不透明度整数必须在 0..255，得到 {opacity}")
+        stroke = self.get(stroke_id)
+        stroke.opacity = opacity
+        for key in stroke.block_keys(self.grid):
+            if stroke.is_frozen_in(key):
+                continue
+            bs = self.block_state(key, create=True)
+            bs.opacity[stroke.id] = opacity
         return stroke
 
     def hide_stroke(self, stroke_id: str) -> Stroke:
